@@ -116,8 +116,18 @@ local function DropOtherClasses()
 			items[id] = item
 		end
 	end
+	local turnins = {}
+	for id, gives in pairs(ns.data.turnins) do
+		for _, give in ipairs(gives) do
+			if used[give] then
+				turnins[id] = gives
+				break
+			end
+		end
+	end
 	ns.data.specs = own
 	ns.data.items = items
+	ns.data.turnins = turnins
 	collectgarbage("collect")
 end
 
@@ -149,6 +159,25 @@ end
 
 -- Item tooltips -----------------------------------------------------------
 
+-- One line of a listed item. On a token the end of the line is the name of the item it gives,
+-- in place of the guide's rank.
+local function AddEntry(tooltip, e, name)
+	local tail = name
+	if not tail then
+		tail = e.rank
+		if e.note and e.note ~= "" then
+			tail = tail .. ", " .. e.note
+		end
+	end
+	-- always shown: the first three places and everything the guide itself calls BiS
+	-- (several trinkets can share that label), so none of them gets sold by mistake
+	if e.pos <= 3 or e.rank:lower():find("bis", 1, true) then
+		tooltip:AddLine(("|cff%sBiS %d|r  |cffffffff%s %s|r  |cff9a9aa2%s|r"):format(ns.PosColor(e.pos), e.pos, e.spec.name, e.slot.label, tail))
+	elseif ns.db and ns.db.tooltipAll then
+		tooltip:AddLine(("|cff7f7f86BiS %d  %s %s  %s|r"):format(e.pos, e.spec.name, e.slot.label, tail))
+	end
+end
+
 local function AddLines(tooltip, data)
 	if not ns.index or not data or not tooltip or not tooltip.AddLine then
 		return
@@ -157,22 +186,13 @@ local function AddLines(tooltip, data)
 	if not Plain(id) or type(id) ~= "number" then
 		return
 	end
-	local entries = ns.index[id]
-	if not entries then
-		return
+	for _, e in ipairs(ns.index[id] or {}) do
+		AddEntry(tooltip, e)
 	end
-	local all = ns.db and ns.db.tooltipAll
-	for _, e in ipairs(entries) do
-		local tail = e.rank
-		if e.note and e.note ~= "" then
-			tail = tail .. ", " .. e.note
-		end
-		-- always shown: the first three places and everything the guide itself calls BiS
-		-- (several trinkets can share that label), so none of them gets sold by mistake
-		if e.pos <= 3 or e.rank:lower():find("bis", 1, true) then
-			tooltip:AddLine(("|cff%sBiS %d|r  |cffffffff%s %s|r  |cff9a9aa2%s|r"):format(ns.PosColor(e.pos), e.pos, e.spec.name, e.slot.label, tail))
-		elseif all then
-			tooltip:AddLine(("|cff7f7f86BiS %d  %s %s  %s|r"):format(e.pos, e.spec.name, e.slot.label, tail))
+	-- a tier token, a quest item (Head of Onyxia) or a piece to upgrade: what it gives this class
+	for _, give in ipairs(ns.data.turnins[id] or {}) do
+		for _, e in ipairs(ns.index[give] or {}) do
+			AddEntry(tooltip, e, ns.data.items[give].n)
 		end
 	end
 end

@@ -2,7 +2,7 @@
 -- Lists keep the guide's own order: row 1 is the guide's first pick for the slot.
 local _, ns = ...
 ns.data = {
-  built = "2026-12-26",
+  built = "2026-12-27",
   items = {
     [647] = { n = "Destiny", q = 4, i = "inv_sword_19" },
     [811] = { n = "Axe of the Deep Woods", q = 4, i = "inv_axe_07" },
@@ -1542,6 +1542,127 @@ ns.data = {
     [287040] = { n = "Dinosaur Hide Belt", q = 3, i = "inv_belt_09" },
     [291869] = { n = "Wild God's Blessing", q = 4, i = "icon_upgradestone_beast_epic" },
   },
+  turnins = {
+    [279033] = { 280887, 280904, 280910, 280957, 280963 }, -- Corrupted Helm of the Harbinger
+    [279032] = { 280877, 280918, 280924, 280930, 280936, 280937 }, -- Corrupted Helm of the Sentinel
+    [279031] = { 280455, 280898, 280977, 280986 }, -- Corrupted Helm of the Warden
+    [279030] = { 280882, 280903, 280909, 280956 }, -- Corrupted Pauldrons of the Harbinger
+    [279029] = { 280876, 280917, 280923, 280929, 280935, 280942 }, -- Corrupted Pauldrons of the Sentinel
+    [279028] = { 280454, 280897, 280976, 280987 }, -- Corrupted Pauldrons of the Warden
+    [279026] = { 280883, 280902, 280955 }, -- Corrupted Chestguard of the Harbinger
+    [279025] = { 280879, 280912, 280919, 280928, 280934, 280941 }, -- Corrupted Chestguard of the Sentinel
+    [279024] = { 280450, 280896, 280974, 280988 }, -- Corrupted Chestguard of the Warden
+    [279036] = { 280888, 280899, 280905, 280952 }, -- Corrupted Gloves of the Harbinger
+    [279035] = { 280875, 280913, 280920, 280925, 280931, 280938 }, -- Corrupted Gloves of the Sentinel
+    [279034] = { 280451, 280893, 280965, 280991, 281003 }, -- Corrupted Gloves of the Warden
+    [279039] = { 280886, 280901, 280907, 280954 }, -- Corrupted Leggings of the Harbinger
+    [279038] = { 280872, 280915, 280922, 280927, 280933, 280940 }, -- Corrupted Leggings of the Sentinel
+    [279037] = { 280453, 280895, 280971, 280989 }, -- Corrupted Leggings of the Warden
+    [279042] = { 280889, 280900, 280906, 280953, 280959 }, -- Corrupted Boots of the Harbinger
+    [279041] = { 280878, 280914, 280921, 280926, 280932, 280939 }, -- Corrupted Boots of the Sentinel
+    [279040] = { 280452, 280894, 280967, 280990, 281002 }, -- Corrupted Boots of the Warden
+    [18422] = { 18403, 18404 }, -- Head of Onyxia
+    [18423] = { 18403, 18404 }, -- Head of Onyxia
+    [12780] = { 13965, 13966, 13968, 272438 }, -- General Drakkisath's Command
+    [12563] = { 13958, 13959, 13963 }, -- Warlord Goretooth's Command
+    [10454] = { 10455 }, -- Essence of Eranikus
+    [7666] = { 7673, 7888 }, -- Shattered Necklace
+    [11668] = { 11874 }, -- Flute of Xavaric
+    [247684] = { 269741 }, -- Forgotten Ashes
+    [18356] = { 18465 }, -- Garona: A Study on Stealth and Treachery
+    [18357] = { 18466 }, -- Codex of Defense
+    [18358] = { 18468 }, -- The Arcanist's Cookbook
+    [18359] = { 18472 }, -- The Light and How to Swing It
+    [18360] = { 18467 }, -- Harnessing Shadows
+    [18361] = { 18473 }, -- The Greatest Race of Hunters
+    [18362] = { 18469 }, -- Holy Bologna: What the Light Won't Tell You
+    [18363] = { 18471 }, -- Frost Shock and You
+    [18364] = { 18470 }, -- The Emerald Dream
+    [18401] = { 18348 }, -- Nostro's Compendium of Dragon Slaying
+    [18513] = { 18348 }, -- A Dull and Flat Elven Blade
+    [19228] = { 19288 }, -- Beasts Deck
+    [19257] = { 19287 }, -- Warlords Deck
+    [19267] = { 19289 }, -- Elementals Deck
+    [12731] = { 12756, 12757 }, -- Pristine Hide of the Beast
+    [12871] = { 12895, 12903 }, -- Chromatic Carapace
+    [9379] = { 9372 }, -- Sang'thraze the Deflector
+    [9380] = { 9372 }, -- Jang'thraze the Protector
+    [11086] = { 9372 }, -- Jang'thraze the Protector
+    [13964] = { 276632 }, -- Witchblade
+    [277504] = { 276632 }, -- Scroll of Wit
+    [269027] = { 276786 }, -- Sonya's Darkened Glaive
+    [266151] = { 266153 }, -- Twisted Bough of the World Tree
+    [16666] = { 227004, 227016, 227024 }, -- Vest of Elements
+    [16667] = { 227002, 227013, 227021 }, -- Coif of Elements
+    [16668] = { 227005, 227012 }, -- Kilt of Elements
+    [16669] = { 227003, 227011, 227019 }, -- Pauldrons of Elements
+    [16670] = { 227007, 227015, 227023 }, -- Boots of Elements
+    [16671] = { 227001, 227009, 227017 }, -- Bindings of Elements
+    [16672] = { 227006, 227014 }, -- Gauntlets of Elements
+    [16673] = { 227008, 227010, 227018 }, -- Cord of Elements
+    [16674] = { 22060, 226886 }, -- Beaststalker's Tunic
+    [16675] = { 22061, 226881 }, -- Beaststalker's Boots
+    [16676] = { 226883 }, -- Beaststalker's Gloves
+    [16677] = { 22013, 226887 }, -- Beaststalker's Cap
+    [16678] = { 226882 }, -- Beaststalker's Pants
+    [16681] = { 22011, 226885 }, -- Beaststalker's Bindings
+    [16682] = { 226931 }, -- Magister's Boots
+    [16683] = { 226929 }, -- Magister's Bindings
+    [16684] = { 226930 }, -- Magister's Gloves
+    [16685] = { 226934 }, -- Magister's Belt
+    [16686] = { 226935 }, -- Magister's Crown
+    [16687] = { 226933 }, -- Magister's Leggings
+    [16688] = { 22069, 226932 }, -- Magister's Robes
+    [16689] = { 226936 }, -- Magister's Mantle
+    [16690] = { 226945 }, -- Devout Robe
+    [16691] = { 226952, 226959 }, -- Devout Sandals
+    [16692] = { 226950 }, -- Devout Gloves
+    [16693] = { 226947, 226957 }, -- Devout Crown
+    [16694] = { 226946, 226956 }, -- Devout Skirt
+    [16695] = { 226951, 226955 }, -- Devout Mantle
+    [16696] = { 226948 }, -- Devout Belt
+    [16697] = { 226949 }, -- Devout Bracers
+    [16698] = { 226909 }, -- Dreadmist Mask
+    [16699] = { 226910 }, -- Dreadmist Leggings
+    [16700] = { 226906 }, -- Dreadmist Robe
+    [16701] = { 226912 }, -- Dreadmist Mantle
+    [16702] = { 226905 }, -- Dreadmist Belt
+    [16703] = { 226907 }, -- Dreadmist Bracers
+    [16704] = { 226908 }, -- Dreadmist Sandals
+    [16705] = { 226911 }, -- Dreadmist Wraps
+    [16706] = { 226776, 226783, 226795, 226804 }, -- Wildheart Vest
+    [16707] = { 226829 }, -- Shadowcraft Cap
+    [16708] = { 22008 }, -- Shadowcraft Spaulders
+    [16709] = { 226827 }, -- Shadowcraft Pants
+    [16710] = { 226830 }, -- Shadowcraft Bracers
+    [16711] = { 226831 }, -- Shadowcraft Boots
+    [16712] = { 226828 }, -- Shadowcraft Gloves
+    [16713] = { 22002 }, -- Shadowcraft Belt
+    [16714] = { 226775, 226782, 226788, 226796 }, -- Wildheart Bracers
+    [16715] = { 226774, 226781, 226803 }, -- Wildheart Boots
+    [16716] = { 226772, 226780, 226789, 226797 }, -- Wildheart Belt
+    [16717] = { 226777, 226784, 226802 }, -- Wildheart Gloves
+    [16718] = { 226778, 226785, 226790, 226798 }, -- Wildheart Spaulders
+    [16719] = { 226787, 226799 }, -- Wildheart Kilt
+    [16720] = { 226773, 226786, 226792, 226801 }, -- Wildheart Cowl
+    [16721] = { 226825 }, -- Shadowcraft Tunic
+    [16722] = { 226970, 226977, 226985 }, -- Lightforge Bracers
+    [16723] = { 226971, 226978, 226986 }, -- Lightforge Belt
+    [16724] = { 226975, 226982, 226990 }, -- Lightforge Gauntlets
+    [16725] = { 226974, 226983, 226991 }, -- Lightforge Boots
+    [16726] = { 22089, 226973, 226984, 226992 }, -- Lightforge Breastplate
+    [16727] = { 226976, 226981, 226989 }, -- Lightforge Helm
+    [16728] = { 226980, 226988 }, -- Lightforge Legplates
+    [16729] = { 226969, 226979, 226987 }, -- Lightforge Spaulders
+    [16730] = { 226862, 226872 }, -- Breastplate of Valor
+    [16731] = { 226860, 226869 }, -- Helm of Valor
+    [16732] = { 226859, 226868 }, -- Legplates of Valor
+    [16733] = { 226867 }, -- Spaulders of Valor
+    [16734] = { 226857, 226871 }, -- Boots of Valor
+    [16735] = { 226865 }, -- Bracers of Valor
+    [16736] = { 226866 }, -- Belt of Valor
+    [16737] = { 226861, 226870 }, -- Gauntlets of Valor
+  },
   specs = {
     { class = "WARRIOR", key = "warrior-arms", name = "Arms", url = "https://www.wowhead.com/forever/guide/classes/warrior/arms/bis-gear", modified = "2026-12-18", slots = {
       { label = "Head", inv = { 1 }, rows = {
@@ -2010,7 +2131,7 @@ ns.data = {
         { rank = "Option", items = { { 2100 } }, src = { { "World BOE" } } },
       } },
     } },
-    { class = "PALADIN", key = "paladin-holy", name = "Holy", url = "https://www.wowhead.com/forever/guide/classes/paladin/holy/bis-gear", modified = "2026-12-21", slots = {
+    { class = "PALADIN", key = "paladin-holy", name = "Holy", url = "https://www.wowhead.com/forever/guide/classes/paladin/holy/bis-gear", modified = "2026-12-27", slots = {
       { label = "Head", inv = { 1 }, rows = {
         { rank = "BiS", items = { { 278247 } }, src = { { "Ancient of Decay (Hyjal Summit)" } }, phase = 1 },
         { rank = "Great", items = { { 226981 } }, src = { { "Tier 0.5" } } },
@@ -2098,9 +2219,8 @@ ns.data = {
         { rank = "Option", items = { { 13184 } }, src = { { "Crystal Fang (Blackrock Spire)" } } },
       } },
       { label = "Waist", inv = { 6 }, rows = {
-        { rank = "BiS", items = { { 278272 } }, src = { { "Sylvestris Dusksong (Hyjal Summit)" } }, phase = 1 },
-        { rank = "Great", items = { { 278392 } }, src = { { "Mave Whisperwind (Hyjal Summit)" } }, phase = 1 },
-        { rank = "Great", items = { { 278967 } }, src = { { "Darlissa (The Barrow Deeps)" } }, phase = 1 },
+        { rank = "BiS", items = { { 278392 } }, src = { { "Mave Whisperwind (Hyjal Summit)" } }, phase = 1 },
+        { rank = "Great", items = { { 278272 } }, src = { { "Sylvestris Dusksong (Hyjal Summit)" } }, phase = 1 },
         { rank = "Great", items = { { 14553 } }, src = { { "Drop" } } },
         { rank = "Great", items = { { 278295 } }, src = { { "Sylvestris Dusksong (Hyjal Summit)" } }, phase = 1 },
         { rank = "Great", items = { { 272405 } }, src = { { "Pix Xizzix (Stranglethorn Vale)" } } },

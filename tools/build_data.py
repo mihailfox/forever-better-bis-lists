@@ -45,6 +45,9 @@ UA = {"User-Agent": "Mozilla/5.0"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "ForeverBisLists", "Data.lua")
 CACHE = os.path.join(HERE, ".cache")
+# items that are handed in, combined or upgraded for gear: tier tokens, Head of Onyxia, dungeon set 1
+# pieces. Kept by hand, checked against the Wowhead tooltips (class, slot, quest requirements).
+TURNINS = os.path.join(HERE, "turnins.json")
 BS = chr(92)
 TAG = re.compile(r"\[/?[a-z0-9]+[^\]]*\]")
 WS = re.compile(r"\s+")
@@ -688,6 +691,16 @@ def main():
             iid, lua_str(t.get("n") or ("item " + str(iid))), int(t.get("q") or 1),
             lua_str(t.get("i") or "inv_misc_questionmark")))
     L.append("  },")
+    # what an item turns into; only results some list names, and only items that lead to one
+    L.append("  turnins = {")
+    turned = 0
+    for group in json.load(open(TURNINS, encoding="utf-8")).values():
+        for t in group:
+            gives = [i for i in t["gives"] if i in item_ids]
+            if gives:
+                turned += 1
+                L.append("    [%d] = { %s }, -- %s" % (t["item"], ", ".join(map(str, gives)), t["name"]))
+    L.append("  },")
     L.append("  specs = {")
     raid_rows = 0
     for sp in specs:
@@ -754,6 +767,7 @@ def main():
     print("reputation sides learned:", {name_of("faction", f): s for f, s in side_of.items()})
     print("names left out (unknown to Wowhead):", sorted(UNRESOLVED))
     print("guides with no items yet:", empty)
+    print("items that turn into a listed one:", turned)
     print("rows tagged phase 1 (raid):", raid_rows)
     print("raid bosses known by name:", sorted(RAID_BOSSES))
     print("zones the listed npcs live in:", sorted({name_of("zone", z) for z in npc_zones}))

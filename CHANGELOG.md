@@ -1,3 +1,10 @@
+# 1.0.15
+
+- Tier tokens show their BiS places in the tooltip, with the name of the piece they give your class. Corrupted Gloves of the Sentinel says "BiS 1  Retribution Hands  Justice Gauntlets" to a Paladin. All 18 tokens from Onyxia's Lair, Hyjal Summit and the Barrow Deeps.
+- The same for items you hand in, combine or upgrade: Head of Onyxia, the Dire Maul class books, Darkmoon decks, Nostro's Compendium of Dragon Slaying, Pristine Hide of the Beast, Chromatic Carapace, Sonya's Darkened Glaive, Twisted Bough of the World Tree, and the dungeon set 1 pieces that become dungeon set 2.
+- Holy Paladin: new order of the raid belts, as in the guide.
+- Lists rebuilt as of December 27.
+
 # 1.0.14
 
 - Fury Warrior: the Wowhead guide added raid loot to most slots, 21 to 36 raid rows. Switch to Phase 1 in the window to see them.
