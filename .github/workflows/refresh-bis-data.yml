@@ -1,0 +1,127 @@
+name: Refresh BiS Data
+
+on:
+  schedule:
+    - cron: "15 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      force_metadata_refresh:
+        description: "Ignore cached tooltip metadata and refresh every entity"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: refresh-bis-data-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Generate, validate and open/update data PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Ensure workflow is running from master
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/master" ]]; then
+            echo "::error::Run Refresh BiS Data from master."
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore Wowhead metadata cache
+        uses: actions/cache@v4
+        with:
+          path: tools/.cache/names.json
+          key: bis-name-cache-v2-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            bis-name-cache-v2-${{ runner.os }}-
+
+      - name: Install Lua 5.1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+
+      - name: Test guide parser
+        run: python3 -m unittest discover -s tools/tests -v
+
+      - name: Regenerate BiS data from Wowhead
+        env:
+          BIS_DATA_FORCE_REFRESH: ${{ github.event.inputs.force_metadata_refresh || 'false' }}
+        run: python -I tools/build_data.py
+
+      - name: Validate generated data
+        run: |
+          set -euo pipefail
+          lua5.1 tools/validate_data.lua ForeverBisLists/Data.lua
+          luac5.1 -p ForeverBisLists/Data.lua
+          git diff --check
+
+      - name: Create or update refresh pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          branch="automation/refresh-bis-data"
+          title="Refresh BiS guide data"
+          body_file="$(mktemp)"
+
+          if git diff --quiet -- ForeverBisLists/Data.lua; then
+            echo "Generated Data.lua is identical to master; no refresh PR is needed."
+            existing_pr="$(gh pr list --state open --base master --head "${branch}" --json number --jq '.[0].number // empty')"
+            if [[ -n "${existing_pr}" ]]; then
+              gh pr close "${existing_pr}" --delete-branch \
+                --comment "The latest data refresh matches master; closing this PR because there are no remaining generated data changes."
+            fi
+            exit 0
+          fi
+
+          built_date="$(sed -nE 's/^[[:space:]]*built = "([0-9]{4}-[0-9]{2}-[0-9]{2})".*/\1/p' ForeverBisLists/Data.lua)"
+          {
+            echo "## Automated BiS data refresh"
+            echo
+            echo "Regenerated `ForeverBisLists/Data.lua` from the Wowhead Forever class guides using `tools/build_data.py`."
+            echo
+            echo "- Dataset build date: `${built_date:-unknown}`"
+            echo "- Configured builds: 29 across all 9 classes"
+            echo "- Parser regression tests: passed"
+            echo "- Generated-data validation: passed"
+            echo
+            echo "### Generated diff"
+            echo ' ```diff'
+            git diff --stat -- ForeverBisLists/Data.lua
+            echo ' ```'
+            echo
+            echo "Please review recommendation, source, faction and phase changes before merging."
+            echo "This PR was generated automatically; the release workflow will package the committed snapshot and will not scrape Wowhead."
+          } > "${body_file}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "${branch}"
+          git add ForeverBisLists/Data.lua
+          git commit -m "chore(data): refresh BiS guide data (${built_date:-unknown})"
+          git push --force --set-upstream origin "${branch}"
+
+          existing_pr="$(gh pr list --state open --base master --head "${branch}" --json number --jq '.[0].number // empty')"
+          if [[ -n "${existing_pr}" ]]; then
+            gh pr edit "${existing_pr}" --title "${title}" --body-file "${body_file}"
+            echo "Updated existing BiS data refresh PR #${existing_pr}."
+          else
+            gh pr create --base master --head "${branch}" --title "${title}" --body-file "${body_file}"
+          fi
