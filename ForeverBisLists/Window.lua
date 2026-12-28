@@ -409,6 +409,8 @@ local function ClassColor(class)
 	return GOLD[1], GOLD[2], GOLD[3]
 end
 
+local UpdateSpecTabs
+
 local function SelectClass(class)
 	if class == ns.class then
 		return
@@ -477,7 +479,7 @@ local function CreateClassPicker(parent)
 	return pick
 end
 
-local function UpdateSpecTabs()
+UpdateSpecTabs = function()
 	if not frame or not frame.header then
 		return
 	end
