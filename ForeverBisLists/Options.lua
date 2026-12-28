@@ -313,6 +313,7 @@ local function BuildTargetCard(parent, top)
     )
 
     local tiles = {}
+    local UpdateTargetLayout
     local modeOwn = Button(card, "My Class", 150, function()
         a.selectionMode = "own"
         UpdateTargetLayout()
@@ -328,8 +329,8 @@ local function BuildTargetCard(parent, top)
     modeCustom:SetPoint("LEFT", modeOwn, "RIGHT", 10, 0)
 
     local modeSummary = Label(card, "", "GameFontHighlightSmall")
-    modeSummary:SetPoint("LEFT", modeCustom, "RIGHT", 14, 0)
-    modeSummary:SetPoint("RIGHT", card, "RIGHT", -16, 0)
+    modeSummary:SetPoint("TOPLEFT", card, "TOPLEFT", 350, -66)
+    modeSummary:SetPoint("TOPRIGHT", card, "TOPRIGHT", -16, -66)
     modeSummary:SetJustifyH("LEFT")
     modeSummary:SetWordWrap(true)
 
@@ -487,7 +488,7 @@ local function BuildTargetCard(parent, top)
     end
     gridHeight = math.max(0, gridHeight - 10)
 
-    function UpdateTargetLayout()
+    UpdateTargetLayout = function()
         local custom = a.selectionMode == "custom"
         for _, tile in ipairs(tiles) do
             tile.frame:SetShown(custom)
