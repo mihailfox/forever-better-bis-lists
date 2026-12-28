@@ -21,6 +21,21 @@ jobs:
         with:
           ref: master
           fetch-depth: 0
+      - name: Install validation runtimes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test guide parser and validate release data
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools/tests -v
+          lua5.1 tools/validate_data.lua ForeverBisLists/Data.lua
+          find ForeverBisLists -type f -name '*.lua' -print0 | while IFS= read -r -d '' file; do
+            luac5.1 -p "$file"
+          done
       - name: Bump addon version, commit and tag
         env:
           BUMP_TYPE: ${{ inputs.bump_type }}
