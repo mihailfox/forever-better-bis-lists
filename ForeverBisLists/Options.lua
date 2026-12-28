@@ -101,7 +101,8 @@ local function CreatePanel()
  end); sound:SetPoint("LEFT",content,"TOPLEFT",135,y-4); RefreshSound()
  y=y-50
  Label(content,"NOTIFICATION TARGETS","GameFontNormal"):SetPoint("TOPLEFT",18,y); y=y-27
- local mode=Button(content,"",230,function()
+ local mode
+ mode=Button(content,"",230,function()
   a.selectionMode=a.selectionMode=="own" and "custom" or "own"
   mode:SetText(a.selectionMode=="own" and "All specs for my class (default)" or "Custom classes and specs")
   ns.BuildAlertIndex()
