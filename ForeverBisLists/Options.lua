@@ -206,7 +206,7 @@ local function BuildColorCard(parent, top)
         "TOOLTIP APPEARANCE",
         "Choose the color used for BiS highlights in item tooltips. Red is the default.",
         top,
-        112
+        148
     )
 
     local buttons = {}
@@ -222,6 +222,17 @@ local function BuildColorCard(parent, top)
         x = x + 84
     end
     RefreshColorButtons(buttons)
+
+    local tooltipAll = Check(
+        card,
+        "Show every listed item in tooltips",
+        ns.db.tooltipAll,
+        function(value)
+            ns.db.tooltipAll = value
+        end
+    )
+    tooltipAll:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -111)
+
     return card
 end
 
@@ -249,9 +260,9 @@ local function BuildNotificationCard(parent, top)
     local card = CreateCard(
         parent,
         "ITEM NOTIFICATIONS",
-        "Get an alert when a selected BiS item appears in group loot or as a quest reward.",
+        "Choose when BiS alerts are triggered and which alert types are displayed.",
         top,
-        236
+        190
     )
 
     local enabled = Check(card, "Enable Notifications", a.enabled, function(value)
@@ -280,20 +291,49 @@ local function BuildNotificationCard(parent, top)
     end)
     audio:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -122)
 
-    local testSound = Button(card, "Test Sound", 112, function()
-        ns.PlayAlertSound(true)
-    end)
-    testSound:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -169)
-
     local testVisual = Button(card, "Test Visual Alert", 145, function()
         ns.ShowItemAlert(0, "Example BiS Item", {
             "Warrior Arms - Head",
             "Mage Frost - Trinket",
         }, "drop")
     end)
-    testVisual:SetPoint("LEFT", testSound, "RIGHT", 10, 0)
+    testVisual:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -159)
 
-    Label(card, "Alert sound:", "GameFontHighlightSmall"):SetPoint("LEFT", card, "LEFT", 18, -211)
+    return card
+end
+
+local function BuildTargetCard(parent, top)
+    local a = ns.db.alerts
+    local card = CreateCard(
+        parent,
+        "NOTIFICATION TARGETS",
+        "Choose which class specializations should trigger item alerts.",
+        top,
+        148
+    )
+
+    local tiles = {}
+    local modeOwn = Button(card, "My Class", 150, function()
+        a.selectionMode = "own"
+        UpdateTargetLayout()
+        ns.BuildAlertIndex()
+    end)
+    modeOwn:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -63)
+
+    local modeCustom = Button(card, "Custom Targets", 150, function()
+        a.selectionMode = "custom"
+        UpdateTargetLayout()
+        ns.BuildAlertIndex()
+    end)
+    modeCustom:SetPoint("LEFT", modeOwn, "RIGHT", 10, 0)
+
+    local modeSummary = Label(card, "", "GameFontHighlightSmall")
+    modeSummary:SetPoint("LEFT", modeCustom, "RIGHT", 14, 0)
+    modeSummary:SetPoint("RIGHT", card, "RIGHT", -16, 0)
+    modeSummary:SetJustifyH("LEFT")
+    modeSummary:SetWordWrap(true)
+
+    Label(card, "Alert sound:", "GameFontHighlightSmall"):SetPoint("TOPLEFT", card, "TOPLEFT", 18, -111)
 
     local sound
     local function RefreshSound()
@@ -318,42 +358,15 @@ local function BuildNotificationCard(parent, top)
         a.sound = SOUNDS[index].key
         RefreshSound()
     end)
-    sound:SetPoint("LEFT", card, "LEFT", 112, -211)
+    sound:SetPoint("LEFT", card, "LEFT", 105, -111)
     RefreshSound()
 
-    return card
-end
-
-local function BuildTargetCard(parent, top)
-    local a = ns.db.alerts
-    local classCount = #ns.CLASS_ORDER
-    local rows = {}
-    local estimatedHeight = 90
-
-    local card = CreateCard(
-        parent,
-        "NOTIFICATION TARGETS",
-        "Choose which class specializations should trigger item alerts.",
-        top,
-        100
-    )
-
-    local mode
-    mode = Button(card, "", 254, function()
-        a.selectionMode = a.selectionMode == "own" and "custom" or "own"
-        mode:SetText(a.selectionMode == "own" and "All Specs for My Class (Default)" or "Custom Classes and Specs")
-        ns.BuildAlertIndex()
+    local testSound = Button(card, "Test Sound", 112, function()
+        ns.PlayAlertSound(true)
     end)
-    mode:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -62)
-    mode:SetText(a.selectionMode == "own" and "All Specs for My Class (Default)" or "Custom Classes and Specs")
+    testSound:SetPoint("LEFT", sound, "RIGHT", 10, 0)
 
-    Label(
-        card,
-        "In custom mode, a selected class includes all its specs; individual specs can also be selected.",
-        "GameFontHighlightSmall"
-    ):SetPoint("TOPLEFT", card, "TOPLEFT", 286, -66)
-
-    local y = -104
+    local classSpecs = {}
     for _, class in ipairs(ns.CLASS_ORDER) do
         local specs = {}
         for _, spec in ipairs(ns.data.specs) do
@@ -361,36 +374,140 @@ local function BuildTargetCard(parent, top)
                 specs[#specs + 1] = spec
             end
         end
-
-        local classCheckbox = Check(card, ns.CLASS_NAMES[class], a.classes[class], function(value)
-            a.classes[class] = value
-            if value then
-                for _, spec in ipairs(ns.data.specs) do
-                    if spec.class == class then
-                        a.specs[spec.key] = nil
-                    end
-                end
-            end
-            ns.BuildAlertIndex()
-        end)
-        classCheckbox:SetPoint("TOPLEFT", card, "TOPLEFT", 18, y)
-
-        y = y - 28
-        local specRows = math.max(1, math.ceil(#specs / 3))
-        for index, spec in ipairs(specs) do
-            local specCheckbox = Check(card, spec.name, a.specs[spec.key], function(value)
-                a.specs[spec.key] = value
-                ns.BuildAlertIndex()
-            end)
-            local column = (index - 1) % 3
-            local row = math.floor((index - 1) / 3)
-            specCheckbox:SetPoint("TOPLEFT", card, "TOPLEFT", 42 + column * 180, y - row * 25)
-        end
-        y = y - (specRows * 25) - 8
+        classSpecs[#classSpecs + 1] = { class = class, specs = specs }
     end
 
-    estimatedHeight = math.max(100, math.abs(y) + 18)
-    SetCardHeight(card, estimatedHeight)
+    local function RefreshTargetChecks()
+        for _, tile in ipairs(tiles) do
+            local classSelected = a.classes[tile.class] == true
+            tile.classCheckbox:SetChecked(classSelected)
+            for _, specControl in ipairs(tile.specControls) do
+                specControl.checkbox:SetChecked(classSelected or a.specs[specControl.key] == true)
+            end
+        end
+    end
+
+    local function CreateClassTile(classInfo, column, row, yOffset)
+        local class = classInfo.class
+        local specs = classInfo.specs
+        local tileWidth = 180
+        local tileHeight = 37 + (#specs * 22)
+        local tile = CreateFrame("Frame", nil, card, "BackdropTemplate")
+        tile:SetSize(tileWidth, tileHeight)
+        tile:SetPoint(
+            "TOPLEFT",
+            card,
+            "TOPLEFT",
+            18 + column * 190,
+            -(150 + yOffset)
+        )
+        tile:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = false,
+            edgeSize = 10,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        tile:SetBackdropColor(0.018, 0.026, 0.041, 0.96)
+        tile:SetBackdropBorderColor(0.18, 0.29, 0.40, 0.82)
+
+        local accent = tile:CreateTexture(nil, "ARTWORK")
+        accent:SetTexture("Interface\\Buttons\\WHITE8X8")
+        accent:SetVertexColor(BLUE[1], BLUE[2], BLUE[3], 0.9)
+        accent:SetSize(2, 20)
+        accent:SetPoint("TOPLEFT", tile, "TOPLEFT", 9, -7)
+
+        local tileData = {
+            class = class,
+            frame = tile,
+            specControls = {},
+        }
+
+        local classCheckbox = Check(tile, ns.CLASS_NAMES[class], a.classes[class], function(value)
+            if value then
+                a.classes[class] = true
+                for _, spec in ipairs(specs) do
+                    a.specs[spec.key] = nil
+                end
+            else
+                a.classes[class] = nil
+                for _, spec in ipairs(specs) do
+                    a.specs[spec.key] = nil
+                end
+            end
+            RefreshTargetChecks()
+            ns.BuildAlertIndex()
+        end)
+        classCheckbox:SetPoint("TOPLEFT", tile, "TOPLEFT", 7, -4)
+        classCheckbox.Text:SetFontObject("GameFontNormal")
+        tileData.classCheckbox = classCheckbox
+
+        for index, spec in ipairs(specs) do
+            local specCheckbox = Check(tile, spec.name, a.specs[spec.key], function(value)
+                if a.classes[class] then
+                    a.classes[class] = nil
+                    for _, sibling in ipairs(specs) do
+                        a.specs[sibling.key] = true
+                    end
+                end
+                a.specs[spec.key] = value and true or nil
+                RefreshTargetChecks()
+                ns.BuildAlertIndex()
+            end)
+            specCheckbox:SetSize(22, 22)
+            specCheckbox:SetPoint("TOPLEFT", tile, "TOPLEFT", 12, -30 - ((index - 1) * 22))
+            specCheckbox.Text:SetFontObject("GameFontHighlightSmall")
+            tileData.specControls[#tileData.specControls + 1] = {
+                key = spec.key,
+                checkbox = specCheckbox,
+            }
+        end
+
+        tiles[#tiles + 1] = tileData
+        return tileHeight
+    end
+
+    local gridHeight = 0
+    for row = 0, math.ceil(#classSpecs / 3) - 1 do
+        local rowMaxHeight = 0
+        local rowTiles = {}
+        for column = 0, 2 do
+            local classInfo = classSpecs[row * 3 + column + 1]
+            if classInfo then
+                local tileHeight = 37 + (#classInfo.specs * 22)
+                rowMaxHeight = math.max(rowMaxHeight, tileHeight)
+                rowTiles[#rowTiles + 1] = { info = classInfo, column = column }
+            end
+        end
+
+        for _, entry in ipairs(rowTiles) do
+            CreateClassTile(entry.info, entry.column, row, gridHeight)
+        end
+        gridHeight = gridHeight + rowMaxHeight + 10
+    end
+    gridHeight = math.max(0, gridHeight - 10)
+
+    function UpdateTargetLayout()
+        local custom = a.selectionMode == "custom"
+        for _, tile in ipairs(tiles) do
+            tile.frame:SetShown(custom)
+        end
+
+        SetColorButtonState(modeOwn, not custom)
+        SetColorButtonState(modeCustom, custom)
+        modeSummary:SetText(
+            custom
+                and "Select full classes or individual specs below."
+                or "All specs for your current class are monitored."
+        )
+
+        local height = custom and (150 + gridHeight + 18) or 148
+        SetCardHeight(card, height)
+        parent:SetHeight(top + height + 22)
+        RefreshTargetChecks()
+    end
+
+    UpdateTargetLayout()
     return card
 end
 
@@ -476,7 +593,7 @@ end
 
 local function CreatePanel()
     local panel = CreateFrame("Frame")
-    panel.name = "Alerts & Appearance"
+    panel.name = "Forever BiS Lists"
     panel:SetHeight(1600)
 
     local content = CreateScrollPanel(panel)
