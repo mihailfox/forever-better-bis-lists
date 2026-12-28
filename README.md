@@ -1,4 +1,4 @@
-# Forever BiS Lists
+# Forever Better BiS Lists
 
 An in-game gear reference for **World of Warcraft: Forever**, built around the ranked item recommendations in the Wowhead class guides.
 
@@ -64,8 +64,8 @@ The minimap button can be moved and hidden from the options panel. Left-click it
 
 ## Installation
 
-1. Download the latest package from [GitHub Releases](https://github.com/mihailfox/forever-bis-lists/releases/latest) or [CurseForge](https://www.curseforge.com/wow/addons/forever-bis-lists).
-2. Extract the `ForeverBisLists` folder into `World of Warcraft/_forever_/Interface/AddOns/`.
+1. Download the latest package from [GitHub Releases](https://github.com/mihailfox/forever-better-bis-lists/releases/latest) or [CurseForge](https://www.curseforge.com/wow/addons/forever-better-bis-lists).
+2. Extract the `ForeverBetterBisLists` folder into `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Reload the game with `/reload` if it is already running.
 
 ## Data
