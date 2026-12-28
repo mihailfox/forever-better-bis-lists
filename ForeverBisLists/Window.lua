@@ -300,6 +300,37 @@ local function CreateSlotButton(parent, i)
 	return b
 end
 
+local SLOT_INFO_NAMES = {
+	[1] = "HeadSlot",
+	[2] = "NeckSlot",
+	[3] = "ShoulderSlot",
+	[5] = "ChestSlot",
+	[6] = "WaistSlot",
+	[7] = "LegsSlot",
+	[8] = "FeetSlot",
+	[9] = "WristSlot",
+	[10] = "HandsSlot",
+	[11] = "Finger0Slot",
+	[12] = "Finger1Slot",
+	[13] = "Trinket0Slot",
+	[14] = "Trinket1Slot",
+	[15] = "BackSlot",
+	[16] = "MainHandSlot",
+	[17] = "SecondaryHandSlot",
+	[18] = "RangedSlot",
+}
+
+local function SlotPlaceholderTexture(slot)
+	local slotName = SLOT_INFO_NAMES[slot.inv[1]]
+	if slotName and type(GetInventorySlotInfo) == "function" then
+		local ok, _, texture = pcall(GetInventorySlotInfo, slotName)
+		if ok and type(texture) == "string" and texture ~= "" then
+			return texture
+		end
+	end
+	return "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
 local function FillSlotButton(b, slot, selected)
 	local texture
 	if ns.class == ns.playerClass then
@@ -307,8 +338,12 @@ local function FillSlotButton(b, slot, selected)
 	end
 	if texture then
 		b.icon:SetTexture(texture)
+		b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		b.icon:SetVertexColor(1, 1, 1, 1)
 	else
-		b.icon:SetColorTexture(0.12, 0.09, 0.06, 1)
+		b.icon:SetTexture(SlotPlaceholderTexture(slot))
+		b.icon:SetTexCoord(0, 1, 0, 1)
+		b.icon:SetVertexColor(0.82, 0.76, 0.65, 1)
 	end
 	b.label:SetText(slot.label)
 	if selected then
