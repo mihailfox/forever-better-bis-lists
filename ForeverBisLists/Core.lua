@@ -225,7 +225,7 @@ end
 local function RegisterAlertEvents()
  local f=CreateFrame("Frame")
  for _,event in ipairs({"START_LOOT_ROLL","QUEST_COMPLETE","QUEST_LOOT_RECEIVED","LOOT_OPENED"}) do f:RegisterEvent(event) end
- f:SetScript("OnEvent",function(_,event,arg1)
+ f:SetScript("OnEvent",function(_,event,arg1,arg2)
   if event=="START_LOOT_ROLL" then
    local id=GetRollItemID(arg1); if id then Notify(id,"drop","roll:"..tostring(arg1)) end
   elseif event=="QUEST_COMPLETE" or event=="LOOT_OPENED" then
