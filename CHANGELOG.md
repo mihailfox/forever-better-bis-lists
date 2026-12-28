@@ -1,3 +1,10 @@
+# 1.2.1
+
+- Fixed native item-slot placeholder icons when browsing classes other than the current character's class.
+- Retained equipped-item icons when viewing the current character's class.
+
+---
+
 # 1.2.0
 
 - Main BiS window can browse all 9 classes and every guide specialization/build.
