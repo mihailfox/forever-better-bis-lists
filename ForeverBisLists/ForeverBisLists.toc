@@ -3,7 +3,7 @@
 ## Notes: Ranked best-in-slot gear lists, tooltip highlights, minimap access and loot/reward notifications.
 ## Author: Mihail Fologea
 ## IconTexture: Interface\Icons\INV_Sword_04
-## Version: 1.2.1
+## Version: 1.2.2
 ## SavedVariables: ForeverBisListsDB
 
 Data.lua
