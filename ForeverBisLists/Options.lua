@@ -260,9 +260,9 @@ local function BuildNotificationCard(parent, top)
     local card = CreateCard(
         parent,
         "ITEM NOTIFICATIONS",
-        "Choose when BiS alerts are triggered and which alert types are displayed.",
+        "Choose when BiS alerts are triggered and how they are presented.",
         top,
-        190
+        232
     )
 
     local enabled = Check(card, "Enable Notifications", a.enabled, function(value)
@@ -299,6 +299,39 @@ local function BuildNotificationCard(parent, top)
     end)
     testVisual:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -159)
 
+    Label(card, "Alert sound:", "GameFontHighlightSmall"):SetPoint("LEFT", card, "LEFT", 18, -198)
+
+    local sound
+    local function RefreshSound()
+        for _, entry in ipairs(SOUNDS) do
+            if entry.key == a.sound then
+                sound:SetText(entry.label)
+                return
+            end
+        end
+        sound:SetText(SOUNDS[1].label)
+    end
+
+    sound = Button(card, "", 170, function()
+        local index = 1
+        for i, entry in ipairs(SOUNDS) do
+            if entry.key == a.sound then
+                index = i
+                break
+            end
+        end
+        index = index % #SOUNDS + 1
+        a.sound = SOUNDS[index].key
+        RefreshSound()
+    end)
+    sound:SetPoint("LEFT", card, "LEFT", 105, -198)
+    RefreshSound()
+
+    local testSound = Button(card, "Test Sound", 112, function()
+        ns.PlayAlertSound(true)
+    end)
+    testSound:SetPoint("LEFT", sound, "RIGHT", 10, 0)
+
     return card
 end
 
@@ -334,39 +367,6 @@ local function BuildTargetCard(parent, top)
     modeSummary:SetJustifyH("LEFT")
     modeSummary:SetWordWrap(true)
 
-    Label(card, "Alert sound:", "GameFontHighlightSmall"):SetPoint("TOPLEFT", card, "TOPLEFT", 18, -111)
-
-    local sound
-    local function RefreshSound()
-        for _, entry in ipairs(SOUNDS) do
-            if entry.key == a.sound then
-                sound:SetText(entry.label)
-                return
-            end
-        end
-        sound:SetText(SOUNDS[1].label)
-    end
-
-    sound = Button(card, "", 170, function()
-        local index = 1
-        for i, entry in ipairs(SOUNDS) do
-            if entry.key == a.sound then
-                index = i
-                break
-            end
-        end
-        index = index % #SOUNDS + 1
-        a.sound = SOUNDS[index].key
-        RefreshSound()
-    end)
-    sound:SetPoint("LEFT", card, "LEFT", 105, -111)
-    RefreshSound()
-
-    local testSound = Button(card, "Test Sound", 112, function()
-        ns.PlayAlertSound(true)
-    end)
-    testSound:SetPoint("LEFT", sound, "RIGHT", 10, 0)
-
     local classSpecs = {}
     for _, class in ipairs(ns.CLASS_ORDER) do
         local specs = {}
@@ -388,7 +388,7 @@ local function BuildTargetCard(parent, top)
         end
     end
 
-    local function CreateClassTile(classInfo, column, row, yOffset)
+    local function CreateClassTile(classInfo, column, yOffset)
         local class = classInfo.class
         local specs = classInfo.specs
         local tileWidth = 180
@@ -400,7 +400,7 @@ local function BuildTargetCard(parent, top)
             card,
             "TOPLEFT",
             18 + column * 190,
-            -(150 + yOffset)
+            -(112 + yOffset)
         )
         tile:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -484,7 +484,7 @@ local function BuildTargetCard(parent, top)
         end
 
         for _, entry in ipairs(rowTiles) do
-            CreateClassTile(entry.info, entry.column, row, gridHeight)
+            CreateClassTile(entry.info, entry.column, gridHeight)
         end
         gridHeight = gridHeight + rowMaxHeight + 10
     end
@@ -504,7 +504,7 @@ local function BuildTargetCard(parent, top)
                 or "All specs for your current class are monitored."
         )
 
-        local height = custom and (150 + gridHeight + 18) or 148
+        local height = custom and (112 + gridHeight + 18) or 148
         SetCardHeight(card, height)
         parent:SetHeight(top + height + 22)
         RefreshTargetChecks()
@@ -534,57 +534,141 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
         return
     end
 
+    local item = ns.data and ns.data.items and ns.data.items[id]
+    local qualityHex = ns.QUALITY and ns.QUALITY[item and item.q or 1] or "ffffff"
+    local qualityR = tonumber(qualityHex:sub(1, 2), 16) / 255
+    local qualityG = tonumber(qualityHex:sub(3, 4), 16) / 255
+    local qualityB = tonumber(qualityHex:sub(5, 6), 16) / 255
+    local visibleMatches = {}
+    matches = matches or {}
+
+    for index = 1, math.min(#matches, 4) do
+        visibleMatches[#visibleMatches + 1] = "|cffd9e2f2" .. matches[index] .. "|r"
+    end
+    if #matches > 4 then
+        visibleMatches[#visibleMatches + 1] = "|cff8d9aadand " .. (#matches - 4) .. " more|r"
+    end
+
     if not ns.alertFrame then
         local frame = CreateFrame("Frame", "ForeverBisListsAlertFrame", UIParent, "BackdropTemplate")
-        frame:SetSize(400, 130)
+        frame:SetSize(520, 170)
         frame:SetFrameStrata("HIGH")
+        frame:SetFrameLevel(100)
         frame:SetClampedToScreen(true)
         frame:SetPoint("TOP", UIParent, "TOP", 0, -115)
         frame:SetBackdrop({
-            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+            bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true,
-            tileSize = 16,
+            tile = false,
             edgeSize = 14,
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
+        frame:SetBackdropColor(0.018, 0.025, 0.039, 0.98)
+        frame:SetBackdropBorderColor(0.34, 0.43, 0.56, 0.95)
 
-        frame.title = Label(frame, "BIS ITEM AVAILABLE", "GameFontNormalLarge")
-        frame.title:SetPoint("TOPLEFT", 14, -12)
-        frame.title:SetTextColor(1, 0.82, 0.25)
+        local topAccent = frame:CreateTexture(nil, "ARTWORK")
+        topAccent:SetTexture("Interface\\Buttons\\WHITE8X8")
+        topAccent:SetVertexColor(1, 0.78, 0.22, 1)
+        topAccent:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -3)
+        topAccent:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -3)
+        topAccent:SetHeight(3)
 
-        frame.item = Label(frame, "", "GameFontHighlightLarge")
-        frame.item:SetPoint("TOPLEFT", 14, -38)
-        frame.item:SetWidth(365)
+        local header = frame:CreateTexture(nil, "BACKGROUND")
+        header:SetTexture("Interface\\Buttons\\WHITE8X8")
+        header:SetVertexColor(0.12, 0.17, 0.24, 0.9)
+        header:SetPoint("TOPLEFT", frame, "TOPLEFT", 4, -4)
+        header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
+        header:SetHeight(34)
 
-        frame.kind = Label(frame, "", "GameFontHighlight")
-        frame.kind:SetPoint("TOPLEFT", frame.item, "BOTTOMLEFT", 0, -5)
+        frame.title = Label(frame, "BEST-IN-SLOT ALERT", "GameFontNormal")
+        frame.title:SetPoint("LEFT", header, "LEFT", 16, 0)
+        frame.title:SetTextColor(1, 0.82, 0.35)
 
-        frame.matches = Label(frame, "", "GameFontHighlightSmall")
-        frame.matches:SetPoint("TOPLEFT", frame.kind, "BOTTOMLEFT", 0, -5)
-        frame.matches:SetWidth(365)
-        frame.matches:SetJustifyH("LEFT")
+        frame.source = Label(frame, "", "GameFontHighlightSmall")
+        frame.source:SetPoint("RIGHT", frame, "RIGHT", -42, 0)
+        frame.source:SetPoint("TOP", header, "TOP", 0, -11)
 
-        local close = Button(frame, "x", 22, function()
+        local close = CreateFrame("Button", nil, frame)
+        close:SetSize(24, 24)
+        close:SetPoint("RIGHT", frame, "RIGHT", -9, 0)
+        close:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
+        close:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
+        close:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight")
+        close:SetScript("OnClick", function()
             frame:Hide()
         end)
-        close:SetPoint("TOPRIGHT", -8, -8)
+        frame.close = close
+
+        frame.iconBack = frame:CreateTexture(nil, "ARTWORK")
+        frame.iconBack:SetTexture("Interface\\Buttons\\WHITE8X8")
+        frame.iconBack:SetVertexColor(0.06, 0.08, 0.11, 1)
+        frame.iconBack:SetSize(54, 54)
+        frame.iconBack:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -47)
+
+        frame.iconBorder = frame:CreateTexture(nil, "OVERLAY")
+        frame.iconBorder:SetTexture("Interface\\Buttons\\WHITE8X8")
+        frame.iconBorder:SetSize(50, 50)
+        frame.iconBorder:SetPoint("CENTER", frame.iconBack, "CENTER")
+        frame.iconBorder:SetColorTexture(0.38, 0.43, 0.50, 1)
+
+        frame.icon = frame:CreateTexture(nil, "OVERLAY")
+        frame.icon:SetSize(44, 44)
+        frame.icon:SetPoint("CENTER", frame.iconBack, "CENTER")
+        frame.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
+        frame.item = Label(frame, "", "GameFontNormalLarge")
+        frame.item:SetPoint("TOPLEFT", frame.iconBack, "TOPRIGHT", 13, -2)
+        frame.item:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -50)
+        frame.item:SetJustifyH("LEFT")
+
+        frame.itemHint = Label(frame, "A matching item is available for your selected BiS targets.", "GameFontHighlightSmall")
+        frame.itemHint:SetPoint("TOPLEFT", frame.item, "BOTTOMLEFT", 0, -5)
+        frame.itemHint:SetPoint("RIGHT", frame, "RIGHT", -20, 0)
+        frame.itemHint:SetTextColor(0.62, 0.68, 0.76)
+
+        local divider = frame:CreateTexture(nil, "ARTWORK")
+        divider:SetTexture("Interface\\Buttons\\WHITE8X8")
+        divider:SetVertexColor(0.30, 0.37, 0.46, 0.65)
+        divider:SetHeight(1)
+        divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -109)
+        divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -18, -109)
+
+        frame.matchesTitle = Label(frame, "MATCHED SPECIALIZATIONS & SLOTS", "GameFontNormalSmall")
+        frame.matchesTitle:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -120)
+        frame.matchesTitle:SetTextColor(0.50, 0.72, 0.92)
+
+        frame.matches = Label(frame, "", "GameFontHighlightSmall")
+        frame.matches:SetPoint("TOPLEFT", frame.matchesTitle, "BOTTOMLEFT", 0, -7)
+        frame.matches:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -18, -136)
+        frame.matches:SetJustifyH("LEFT")
+        frame.matches:SetJustifyV("TOP")
+        frame.matches:SetWordWrap(true)
+
         ns.alertFrame = frame
     end
 
     local frame = ns.alertFrame
-    local shown = {}
-    for index = 1, math.min(#matches, 4) do
-        shown[#shown + 1] = matches[index]
-    end
-    if #matches > 4 then
-        shown[#shown + 1] = "and " .. (#matches - 4) .. " more"
+    local sourceIsQuest = sourceType == "quest"
+    local sourceText = sourceIsQuest and "QUEST REWARD" or "GROUP LOOT"
+    local itemTexture = item and item.i and ("Interface\\Icons\\" .. item.i) or "Interface\\Icons\\INV_Misc_QuestionMark"
+
+    frame.source:SetText(sourceText)
+    if sourceIsQuest then
+        frame.source:SetTextColor(0.45, 0.78, 1)
+    else
+        frame.source:SetTextColor(1, 0.72, 0.24)
     end
 
-    frame.item:SetText(name)
-    frame.kind:SetText(sourceType == "quest" and "Quest reward" or "Group loot roll")
-    frame.matches:SetText(table.concat(shown, "\n"))
-    frame:SetHeight(108 + math.min(#shown, 4) * 15)
+    frame.icon:SetTexture(itemTexture)
+    frame.iconBorder:SetColorTexture(qualityR, qualityG, qualityB, 1)
+    frame.item:SetText(name or (item and item.n) or ("Item " .. tostring(id)))
+    frame.item:SetTextColor(qualityR, qualityG, qualityB)
+    frame.matches:SetText(table.concat(visibleMatches, "\n"))
+
+    local matchCount = math.max(1, #visibleMatches)
+    local height = 148 + matchCount * 17
+    frame:SetHeight(height)
+    frame.matches:SetHeight(matchCount * 17 + 4)
     frame:Show()
 end
 
