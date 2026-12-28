@@ -67,6 +67,13 @@ local function CreatePanel()
   b:SetPoint("TOPLEFT",x,y-26); x=x+81
  end
  y=y-68
+ Label(content,"MINIMAP","GameFontNormal"):SetPoint("TOPLEFT",18,y)
+ local minimap=Check(content,"Show minimap button",not ns.db.minimap.hide,function(v)
+  ns.db.minimap.hide=not v
+  if ns.minimapButton then ns.minimapButton:SetShown(v) end
+ end)
+ minimap:SetPoint("TOPLEFT",20,y-25)
+ y=y-68
  local a=ns.db.alerts
  Label(content,"ITEM NOTIFICATIONS","GameFontNormal"):SetPoint("TOPLEFT",18,y); y=y-28
  local enabled=Check(content,"Enable notifications",a.enabled,function(v) a.enabled=v; ns.BuildAlertIndex() end); enabled:SetPoint("TOPLEFT",20,y)
@@ -77,6 +84,10 @@ local function CreatePanel()
  y=y-30
  local audio=Check(content,"Audio alert",a.audio,function(v) a.audio=v end); audio:SetPoint("TOPLEFT",20,y)
  local test=Button(content,"Test sound",100,function() ns.PlayAlertSound(true) end); test:SetPoint("LEFT",audio,"RIGHT",125,0)
+ local testVisual=Button(content,"Test alert",100,function()
+  ns.ShowItemAlert(0,"Example BiS item",{"Warrior Arms - Head","Mage Frost - Trinket"},"drop")
+ end)
+ testVisual:SetPoint("LEFT",test,"RIGHT",8,0)
  y=y-40
  Label(content,"Alert sound:","GameFontHighlight"):SetPoint("TOPLEFT",22,y)
  local sound
