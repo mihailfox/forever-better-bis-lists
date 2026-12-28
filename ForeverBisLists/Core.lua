@@ -180,8 +180,8 @@ local function Notify(id,source,key)
 end
 local function GetRollItemID(rollID)
  if type(GetLootRollItemLink)=="function" then
-  local link=GetLootRollItemLink(rollID)
-  if type(link)=="string" then return tonumber(link:match("item:(%d+)")) end
+  local ok,link=pcall(GetLootRollItemLink,rollID)
+  if ok and type(link)=="string" then return tonumber(link:match("item:(%d+)")) end
  end
  if type(GetLootRollItemInfo)=="function" then
   local values={GetLootRollItemInfo(rollID)}
