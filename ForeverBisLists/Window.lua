@@ -2,8 +2,8 @@
 -- list of the chosen slot on the right.
 local ADDON, ns = ...
 
-local W, LEFT_W, PAD = 780, 196, 12
-local HEAD_H, SUB_H, FOOT_H = 44, 30, 28
+local W, LEFT_W, PAD = 820, 196, 12
+local HEAD_H, SUB_H, FOOT_H = 76, 30, 28
 local ROW_H, SLOT_H, MAX_ROWS = 34, 30, 14
 local LIST_W = W - LEFT_W - PAD * 3
 local H = HEAD_H + SUB_H + ROW_H * MAX_ROWS + FOOT_H + PAD
@@ -91,6 +91,9 @@ end
 
 -- "BiS 2" for one slot, "BiS 1 / -" for the two ring or trinket slots
 local function SlotStatus(slot)
+	if ns.class ~= ns.playerClass then
+		return ""
+	end
 	local parts, any = {}, false
 	for _, inv in ipairs(slot.inv) do
 		local id = GetInventoryItemID("player", inv)
@@ -109,6 +112,9 @@ local function SlotStatus(slot)
 end
 
 local function IsWorn(slot, id)
+	if ns.class ~= ns.playerClass then
+		return false
+	end
 	for _, inv in ipairs(slot.inv) do
 		if GetInventoryItemID("player", inv) == id then
 			return true
@@ -167,7 +173,7 @@ local function CreateRow(parent, i)
 	row.bg:SetPoint("TOPLEFT", 0, -1)
 	row.bg:SetPoint("BOTTOMRIGHT", 0, 1)
 	local hl = row:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetColorTexture(1, 1, 1, 0.06)
+	hl:SetColorTexture(1, 0.78, 0.22, 0.08)
 	hl:SetAllPoints(row.bg)
 
 	row.mark = Fill(row, "ARTWORK", 0.33, 0.82, 0.42, 1) -- worn: a green bar on the left edge
@@ -249,7 +255,11 @@ end
 -- Slot buttons --------------------------------------------------------------
 
 local function CurrentSpec()
-	return ns.SpecByKey(ns.db.spec[ns.class])
+	local spec = ns.SpecByKey(ns.db.spec[ns.class])
+	if spec then
+		ns.db.spec[ns.class] = spec.key
+	end
+	return spec
 end
 
 local function CreateSlotButton(parent, i)
@@ -291,11 +301,14 @@ local function CreateSlotButton(parent, i)
 end
 
 local function FillSlotButton(b, slot, selected)
-	local texture = GetInventoryItemTexture("player", slot.inv[1])
+	local texture
+	if ns.class == ns.playerClass then
+		texture = GetInventoryItemTexture("player", slot.inv[1])
+	end
 	if texture then
 		b.icon:SetTexture(texture)
 	else
-		b.icon:SetColorTexture(0.12, 0.12, 0.14, 1)
+		b.icon:SetColorTexture(0.12, 0.09, 0.06, 1)
 	end
 	b.label:SetText(slot.label)
 	if selected then
@@ -303,7 +316,11 @@ local function FillSlotButton(b, slot, selected)
 	else
 		b.label:SetTextColor(0.86, 0.86, 0.9)
 	end
-	b.status:SetText(SlotStatus(slot))
+	if ns.class == ns.playerClass then
+		b.status:SetText(SlotStatus(slot))
+	else
+		b.status:SetText("")
+	end
 	b.sel:SetShown(selected)
 	b.bar:SetShown(selected)
 	b:Show()
@@ -313,6 +330,8 @@ end
 
 local function CreateTab(parent, spec)
 	local tab = CreateFrame("Button", nil, parent)
+	tab.spec = spec
+	tab.key = spec.key
 	tab.text = Text(tab, "GameFontNormal", "CENTER")
 	tab.text:SetPoint("CENTER", 0, 0)
 	tab.text:SetText(spec.name)
@@ -322,9 +341,8 @@ local function CreateTab(parent, spec)
 	tab.line:SetPoint("BOTTOMRIGHT", -6, 0)
 	tab.line:SetHeight(2)
 	local hl = tab:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetColorTexture(1, 1, 1, 0.05)
+	hl:SetColorTexture(1, 0.82, 0.25, 0.08)
 	hl:SetAllPoints()
-	tab.key = spec.key
 	tab:SetScript("OnClick", function(self)
 		ns.db.spec[ns.class] = self.key
 		offset = 0
@@ -337,8 +355,8 @@ end
 local function CreatePhasePicker(parent)
 	local pick = CreateFrame("Button", nil, parent)
 	pick:SetSize(118, 24)
-	Fill(pick, "BACKGROUND", 0, 0, 0, 0.35):SetAllPoints()
-	Outline(pick, 1, 1, 1, 0.14)
+	Fill(pick, "BACKGROUND", 0.045, 0.032, 0.018, 0.96):SetAllPoints()
+	Outline(pick, 0.58, 0.43, 0.20, 0.85)
 	local hl = pick:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetColorTexture(1, 1, 1, 0.06)
 	hl:SetAllPoints()
@@ -354,15 +372,15 @@ local function CreatePhasePicker(parent)
 	menu:SetSize(118, #ns.PHASES * 24 + 2)
 	menu:SetPoint("TOPRIGHT", pick, "BOTTOMRIGHT", 0, -2)
 	menu:EnableMouse(true)
-	Fill(menu, "BACKGROUND", 0.07, 0.07, 0.085, 1):SetAllPoints()
-	Outline(menu, 0, 0, 0, 1)
+	Fill(menu, "BACKGROUND", 0.035, 0.025, 0.015, 0.99):SetAllPoints()
+	Outline(menu, 0.50, 0.36, 0.16, 0.95)
 	menu.items = {}
 	for i, phase in ipairs(ns.PHASES) do
 		local item = CreateFrame("Button", nil, menu)
 		item:SetSize(116, 24)
 		item:SetPoint("TOPLEFT", 1, -1 - (i - 1) * 24)
 		local ihl = item:CreateTexture(nil, "HIGHLIGHT")
-		ihl:SetColorTexture(1, 0.82, 0, 0.12)
+		ihl:SetColorTexture(1, 0.78, 0.22, 0.10)
 		ihl:SetAllPoints()
 		item.text = Text(item, "GameFontHighlightSmall")
 		item.text:SetPoint("LEFT", 9, 0)
@@ -383,6 +401,126 @@ local function CreatePhasePicker(parent)
 	return pick
 end
 
+local function ClassColor(class)
+	local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+	if color then
+		return color.r, color.g, color.b
+	end
+	return GOLD[1], GOLD[2], GOLD[3]
+end
+
+local function SelectClass(class)
+	if class == ns.class then
+		return
+	end
+	ns.db.viewClass = class
+	ns.Build(class)
+	offset = 0
+	UpdateSpecTabs()
+	ns.Refresh()
+end
+
+local function CreateClassPicker(parent)
+	local pick = CreateFrame("Button", nil, parent)
+	pick:SetSize(154, 25)
+	Fill(pick, "BACKGROUND", 0.045, 0.032, 0.018, 0.96):SetAllPoints()
+	Outline(pick, 0.58, 0.43, 0.20, 0.85)
+
+	local highlight = pick:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetColorTexture(1, 0.78, 0.22, 0.08)
+	highlight:SetAllPoints()
+
+	pick.text = Text(pick, "GameFontHighlight")
+	pick.text:SetPoint("LEFT", 9, 0)
+	pick.caret = Text(pick, "GameFontHighlightSmall", "RIGHT")
+	pick.caret:SetPoint("RIGHT", -8, 0)
+	pick.caret:SetText("v")
+	pick.caret:SetTextColor(0.78, 0.62, 0.34)
+
+	local menu = CreateFrame("Frame", nil, pick)
+	menu:SetFrameStrata("DIALOG")
+	menu:SetSize(154, #ns.CLASS_ORDER * 25 + 2)
+	menu:SetPoint("TOPLEFT", pick, "BOTTOMLEFT", 0, -2)
+	menu:EnableMouse(true)
+	Fill(menu, "BACKGROUND", 0.035, 0.025, 0.015, 0.99):SetAllPoints()
+	Outline(menu, 0.50, 0.36, 0.16, 0.95)
+	menu.items = {}
+
+	for index, class in ipairs(ns.CLASS_ORDER) do
+		local item = CreateFrame("Button", nil, menu)
+		item:SetSize(150, 25)
+		item:SetPoint("TOPLEFT", 2, -1 - ((index - 1) * 25))
+
+		local itemHighlight = item:CreateTexture(nil, "HIGHLIGHT")
+		itemHighlight:SetColorTexture(1, 0.78, 0.22, 0.10)
+		itemHighlight:SetAllPoints()
+
+		item.text = Text(item, "GameFontHighlight")
+		item.text:SetPoint("LEFT", 9, 0)
+		item.text:SetText(ns.CLASS_NAMES[class])
+		local r, g, b = ClassColor(class)
+		item.text:SetTextColor(r, g, b)
+		item.class = class
+
+		item:SetScript("OnClick", function(self)
+			menu:Hide()
+			SelectClass(self.class)
+		end)
+		menu.items[index] = item
+	end
+
+	menu:Hide()
+	pick.menu = menu
+	pick:SetScript("OnClick", function()
+		menu:SetShown(not menu:IsShown())
+	end)
+	return pick
+end
+
+local function UpdateSpecTabs()
+	if not frame or not frame.header then
+		return
+	end
+
+	local active = ns.specs or {}
+	local widths, totalWidth = {}, 0
+	for index, spec in ipairs(active) do
+		local tab = tabs[spec.key]
+		if not tab then
+			tab = CreateTab(frame.header, spec)
+			tabs[spec.key] = tab
+		end
+		local width = tab.text:GetStringWidth() + 24
+		widths[index] = width
+		totalWidth = totalWidth + width + 2
+	end
+
+	local availableWidth = W - (PAD * 2)
+	local scale = totalWidth > availableWidth and availableWidth / totalWidth or 1
+	local x = PAD
+	for index, spec in ipairs(active) do
+		local tab = tabs[spec.key]
+		tab:ClearAllPoints()
+		tab:SetWidth(math.max(56, widths[index] * scale - 2))
+		tab:SetPoint("TOPLEFT", frame.header, "TOPLEFT", x, -43)
+		tab:Show()
+		x = x + tab:GetWidth() + 2
+	end
+
+	for key, tab in pairs(tabs) do
+		local activeForClass = false
+		for _, spec in ipairs(active) do
+			if spec.key == key then
+				activeForClass = true
+				break
+			end
+		end
+		if not activeForClass then
+			tab:Hide()
+		end
+	end
+end
+
 -- Window --------------------------------------------------------------------
 
 local function SavePosition(self)
@@ -392,8 +530,18 @@ local function SavePosition(self)
 end
 
 local function Create()
-	frame = CreateFrame("Frame", "ForeverBisListsFrame", UIParent)
+	frame = CreateFrame("Frame", "ForeverBisListsFrame", UIParent, "BackdropTemplate")
 	frame:SetSize(W, H)
+	frame:SetBackdrop({
+		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		tile = true,
+		tileSize = 16,
+		edgeSize = 14,
+		insets = { left = 3, right = 3, top = 3, bottom = 3 },
+	})
+	frame:SetBackdropColor(1, 1, 1, 0.98)
+	frame:SetBackdropBorderColor(0.58, 0.43, 0.20, 0.95)
 	frame:SetFrameStrata("HIGH")
 	frame:SetToplevel(true)
 	frame:SetClampedToScreen(true)
@@ -405,63 +553,60 @@ local function Create()
 	else
 		frame:SetPoint("CENTER")
 	end
-	Fill(frame, "BACKGROUND", 0.055, 0.055, 0.065, 0.97):SetAllPoints()
-	Outline(frame, 0, 0, 0, 1)
+	local frameShade = Fill(frame, "BACKGROUND", 0.025, 0.018, 0.010, 0.38)
+	frameShade:SetAllPoints()
 	if UISpecialFrames then
 		table.insert(UISpecialFrames, "ForeverBisListsFrame") -- Escape closes it
 	end
 
-	-- header: title, tabs, phase, close
+	-- Blizzard-style title row, class picker, phase picker and specialization tabs.
 	local head = CreateFrame("Frame", nil, frame)
-	head:SetPoint("TOPLEFT")
-	head:SetPoint("TOPRIGHT")
-	head:SetHeight(HEAD_H)
+	head:SetPoint("TOPLEFT", 4, -4)
+	head:SetPoint("TOPRIGHT", -4, -4)
+	head:SetHeight(HEAD_H - 4)
 	head:EnableMouse(true)
 	head:RegisterForDrag("LeftButton")
 	head:SetScript("OnDragStart", function() frame:StartMoving() end)
 	head:SetScript("OnDragStop", function() SavePosition(frame) end)
-	Fill(head, "BACKGROUND", 1, 1, 1, 0.03):SetAllPoints()
-	local rule = Fill(head, "BORDER", 0, 0, 0, 1)
-	rule:SetPoint("BOTTOMLEFT")
-	rule:SetPoint("BOTTOMRIGHT")
-	Thin(rule)
+
+	local headerShade = Fill(head, "BACKGROUND", 0.08, 0.055, 0.028, 0.75)
+	headerShade:SetPoint("TOPLEFT")
+	headerShade:SetPoint("TOPRIGHT")
+	headerShade:SetHeight(36)
 
 	local title = Text(head, "GameFontNormalLarge")
-	title:SetPoint("LEFT", PAD + 2, 0)
+	title:SetPoint("TOPLEFT", PAD + 2, -10)
 	title:SetText("BiS Lists")
-	title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-
-	-- Four long tab names (a spec the guide splits into two builds) must stop short of the phase
-	-- picker: the tabs then give up some of the space around their names.
-	local first = PAD + 2 + title:GetStringWidth() + 20
-	local room = W - first - 171 -- close button 9 + 26, gap 8, phase picker 118, gap 10
-	local total = 0
-	for i, spec in ipairs(ns.specs) do
-		tabs[i] = CreateTab(head, spec)
-		total = total + tabs[i]:GetWidth() + 2
-	end
-	local trim = total > room and math.min(14, math.ceil((total - room) / #tabs)) or 0
-	local x = first
-	for _, tab in ipairs(tabs) do
-		tab:SetWidth(tab:GetWidth() - trim)
-		tab:SetPoint("LEFT", x, 0)
-		x = x + tab:GetWidth() + 2
-	end
+	title:SetTextColor(1, 0.82, 0.42)
 
 	local close = CreateFrame("Button", nil, head)
 	close:SetSize(26, 26)
-	close:SetPoint("RIGHT", -9, 0)
+	close:SetPoint("TOPRIGHT", -8, -5)
 	close.text = Text(close, "GameFontNormalLarge", "CENTER")
 	close.text:SetPoint("CENTER", 0, 1)
 	close.text:SetText("x")
-	close.text:SetTextColor(0.7, 0.7, 0.74)
+	close.text:SetTextColor(0.78, 0.68, 0.50)
 	local closeHl = close:CreateTexture(nil, "HIGHLIGHT")
-	closeHl:SetColorTexture(1, 0.3, 0.3, 0.18)
+	closeHl:SetColorTexture(0.70, 0.12, 0.08, 0.22)
 	closeHl:SetAllPoints()
 	close:SetScript("OnClick", function() frame:Hide() end)
 
 	frame.phase = CreatePhasePicker(head)
-	frame.phase:SetPoint("RIGHT", close, "LEFT", -8, 0)
+	frame.phase:SetPoint("RIGHT", close, "LEFT", -8, -1)
+
+	frame.classPicker = CreateClassPicker(head)
+	frame.classPicker:SetPoint("TOPLEFT", head, "TOPLEFT", 116, -6)
+
+	local tabRule = Fill(head, "BORDER", 0.50, 0.36, 0.16, 0.75)
+	tabRule:SetPoint("BOTTOMLEFT", 8, 0)
+	tabRule:SetPoint("BOTTOMRIGHT", -8, 0)
+	Thin(tabRule)
+
+	frame.header = head
+	for _, spec in ipairs(ns.data.specs) do
+		tabs[spec.key] = CreateTab(head, spec)
+	end
+	UpdateSpecTabs()
 
 	-- left: the slots
 	local left = CreateFrame("Frame", nil, frame)
@@ -515,7 +660,7 @@ local function Create()
 	foot:SetPoint("BOTTOMRIGHT")
 	foot:SetHeight(FOOT_H)
 	Fill(foot, "BACKGROUND", 1, 1, 1, 0.03):SetAllPoints()
-	local footRule = Fill(foot, "BORDER", 0, 0, 0, 1)
+	local footRule = Fill(foot, "BORDER", 0.40, 0.29, 0.14, 0.75)
 	footRule:SetPoint("TOPLEFT")
 	footRule:SetPoint("TOPRIGHT")
 	Thin(footRule)
@@ -541,13 +686,19 @@ function ns.Refresh()
 	local spec = CurrentSpec()
 	db.spec[ns.class] = spec.key
 
-	for _, tab in ipairs(tabs) do
-		local on = tab.key == spec.key
-		tab.line:SetShown(on)
-		if on then
-			tab.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-		else
-			tab.text:SetTextColor(0.62, 0.62, 0.66)
+	local classR, classG, classB = ClassColor(ns.class)
+	frame.classPicker.text:SetText(ns.CLASS_NAMES[ns.class] or ns.class)
+	frame.classPicker.text:SetTextColor(classR, classG, classB)
+	UpdateSpecTabs()
+	for _, tab in pairs(tabs) do
+		if tab.spec and tab.spec.class == ns.class then
+			local on = tab.key == spec.key
+			tab.line:SetShown(on)
+			if on then
+				tab.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+			else
+				tab.text:SetTextColor(0.78, 0.72, 0.62)
+			end
 		end
 	end
 	frame.phase.text:SetText(ns.PhaseName())
