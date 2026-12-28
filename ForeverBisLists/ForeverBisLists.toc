@@ -1,10 +1,13 @@
 ## Interface: 16001
 ## Title: Forever BiS Lists
-## Notes: Ranked best-in-slot gear lists for every class from the Wowhead guides, in a window and in item tooltips.
-## Author: sorrow8
-## Version: 1.0.15
+## Notes: Ranked best-in-slot gear lists, tooltip highlights, minimap access and loot/reward notifications.
+## Author: Mihail Fologea
+## IconTexture: Interface\Icons\INV_Sword_04
+## Version: 1.1.0
 ## SavedVariables: ForeverBisListsDB
 
 Data.lua
 Core.lua
 Window.lua
+Options.lua
+Minimap.lua

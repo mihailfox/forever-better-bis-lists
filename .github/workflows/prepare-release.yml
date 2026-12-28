@@ -1,0 +1,55 @@
+name: Prepare Release
+on:
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: "Semantic version increment"
+        required: true
+        type: choice
+        options: [patch, minor, major]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: prepare-release-${{ github.repository }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Bump addon version, commit and tag
+        env:
+          BUMP_TYPE: ${{ inputs.bump_type }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/master" ]]; then
+            echo "::error::Run this workflow from master after the feature branch is reviewed and merged."
+            exit 1
+          fi
+          VERSION="$(sed -nE 's/^## Version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' ForeverBisLists/ForeverBisLists.toc)"
+          [[ "${VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "Invalid TOC version"; exit 1; }
+          major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}; patch=${BASH_REMATCH[3]}
+          case "${BUMP_TYPE}" in
+            patch) patch=$((patch+1));;
+            minor) minor=$((minor+1)); patch=0;;
+            major) major=$((major+1)); minor=0; patch=0;;
+            *) exit 1;;
+          esac
+          next="${major}.${minor}.${patch}"
+          tag="v${next}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+            echo "::error::Tag already exists: ${tag}"; exit 1
+          fi
+          sed -i -E "s/^## Version:.*/## Version: ${next}/" ForeverBisLists/ForeverBisLists.toc
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ForeverBisLists/ForeverBisLists.toc
+          git commit -m "chore(release): ${tag}"
+          git tag -a "${tag}" -m "Forever BiS Lists ${tag}"
+          git push --atomic origin HEAD:refs/heads/master "refs/tags/${tag}"
+          gh workflow run publish-release.yml --ref master --field "release_tag=${tag}"

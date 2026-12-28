@@ -1,3 +1,13 @@
+# 1.1.0
+
+- Configurable tooltip highlight colors (red by default) with outlined, bold emphasis.
+- Visual and audio notifications for selected BiS item group-loot rolls and quest rewards.
+- Notifications default to every spec for the player's class; custom mode supports multiple classes and specs.
+- Added a draggable minimap button with visibility and quick-access options.
+- Notification code observes Blizzard loot-roll and quest reward APIs without modifying native loot frames; designed to coexist with ForeverLootRollMover.
+
+---
+
 # 1.0.15
 
 - Tier tokens show their BiS places in the tooltip, with the name of the piece they give your class. Corrupted Gloves of the Sentinel says "BiS 1  Retribution Hands  Justice Gauntlets" to a Paladin. All 18 tokens from Onyxia's Lair, Hyjal Summit and the Barrow Deeps.

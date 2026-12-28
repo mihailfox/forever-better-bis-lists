@@ -13,12 +13,16 @@ Forever BiS Lists shows the ranked Best in Slot gear lists from the Wowhead clas
 - The window marks what you wear and what is in your bags
 - Only items your faction can get
 - Pre-raid lists by default; switch to Phase 1 in the window to add the loot of Onyxia's Lair, Hyjal Summit and the Barrow Deeps where the guides list it
-- Loads the lists of your own class only
+- The main window loads the lists of your own class; the notification filter can monitor any class/spec
+- Tooltip highlight color is configurable (red by default)
+- Optional visual and audio alerts when a selected BiS item appears in group loot or as a quest reward
+- Alerts default to every spec for your class; custom mode supports multiple classes and specs
+- A draggable minimap button opens the lists and settings
 - Open it with `/fbis` (`/bis` works too, unless another addon such as Forever Leveling BiS takes it)
 
 The lists are the ones from the [Wowhead class guides](https://www.wowhead.com/forever/guides/classes) for WoW: Forever. Each tab shows the date its guide was last updated.
 
-**Download:** [CurseForge](https://www.curseforge.com/wow/addons/forever-bis-lists) or the [latest GitHub release](https://github.com/sorrow8/forever-bis-lists/releases/latest).
+**Download:** [CurseForge](https://www.curseforge.com/wow/addons/forever-bis-lists) or the [latest GitHub release](https://github.com/mihailfox/forever-bis-lists/releases/latest).
 
 **Install:** unzip the `ForeverBisLists` folder into `World of Warcraft/_forever_/Interface/AddOns/`. If the game is already running, type `/reload`.
 
