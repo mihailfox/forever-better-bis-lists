@@ -205,5 +205,43 @@ class MetadataCacheTests(unittest.TestCase):
             self.assertEqual(urlopen.call_count, 2)
 
 
+class GeneratedBuildDateTests(unittest.TestCase):
+    def test_build_date_is_preserved_when_generated_content_is_identical(self):
+        existing = (
+            'local _, ns = ...\n'
+            'ns.data = {\n'
+            '  built = "2026-12-01",\n'
+            '  items = {},\n'
+            '}\n'
+        )
+        generated = existing.replace("2026-12-01", "2026-12-08")
+
+        self.assertEqual(
+            build_data.preserve_build_date_if_unchanged(generated, existing),
+            existing,
+        )
+
+    def test_build_date_advances_when_generated_data_changes(self):
+        existing = (
+            'local _, ns = ...\n'
+            'ns.data = {\n'
+            '  built = "2026-12-01",\n'
+            '  items = {},\n'
+            '}\n'
+        )
+        generated = (
+            'local _, ns = ...\n'
+            'ns.data = {\n'
+            '  built = "2026-12-08",\n'
+            '  items = { [100] = { n = "New Item" } },\n'
+            '}\n'
+        )
+
+        self.assertEqual(
+            build_data.preserve_build_date_if_unchanged(generated, existing),
+            generated,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
