@@ -11,3 +11,5 @@ Core.lua
 Window.lua
 Options.lua
 Minimap.lua
+Options.lua
+Minimap.lua
