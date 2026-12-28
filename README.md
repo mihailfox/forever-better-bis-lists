@@ -26,6 +26,10 @@ The lists are the ones from the [Wowhead class guides](https://www.wowhead.com/f
 
 **Install:** unzip the `ForeverBisLists` folder into `World of Warcraft/_forever_/Interface/AddOns/`. If the game is already running, type `/reload`.
 
+## Maintaining the data
+
+The Wowhead guide data can be refreshed from GitHub Actions. The [Refresh BiS Data workflow](.github/workflows/refresh-bis-data.yml) runs weekly and can also be started manually. It validates the generated data and opens or updates a pull request; it never commits generated data directly to `master`. See [the data refresh guide](docs/data-refresh.md) for the process and force-refresh option.
+
 ---
 
 **RU:** списки лучших вещей (BiS) по каждому слоту из гайдов Wowhead для всех классов, в одном небольшом окне. В подсказке предмета пишет «BiS 1», «BiS 2», «BiS 3», чтобы не продать нужную вещь. Показывает только то, что доступно твоей фракции; по умолчанию пре-рейд. Открыть: `/fbis`.
