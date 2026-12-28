@@ -1,35 +1,73 @@
 # Forever BiS Lists
 
-BiS addons tend to be hard to read and take a lot of memory.
+An in-game gear reference for **World of Warcraft: Forever**, built around the ranked item recommendations in the Wowhead class guides.
 
-Forever BiS Lists shows the ranked Best in Slot gear lists from the Wowhead class guides in one small window, and writes BiS 1, BiS 2 or BiS 3 into the item's tooltip. Built for **World of Warcraft: Forever**.
+## Screenshots
 
-![The BiS Lists window](docs/screenshot.png)
+### Options
 
-- Browse all 9 classes and every guide build; the window opens on your current class and active specialization
-- Every slot in the guide's own order, with where each item comes from: boss and dungeon, quest, reputation, profession or vendor
-- Item tooltips say "BiS 1", "BiS 2", "BiS 3", and mark everything the guide calls BiS, so a top item doesn't get sold by mistake
-- Tier tokens, Head of Onyxia and other items you hand in show the BiS places of what they turn into
-- The window marks what you wear and what is in your bags
-- Only items your faction can get
-- Pre-raid lists by default; switch to Phase 1 in the window to add the loot of Onyxia's Lair, Hyjal Summit and the Barrow Deeps where the guides list it
-- Class and specialization selections are saved per character; the notification filter remains independently configurable
-- Tooltip highlight color is configurable (red by default)
-- Optional visual and audio alerts when a selected BiS item appears in group loot or as a quest reward
-- Alerts default to every spec for your class; custom mode supports multiple classes and specs
-- A draggable minimap button opens the lists and settings
-- Open it with `/fbis` (`/bis` works too, unless another addon such as Forever Leveling BiS takes it)
+![Tooltip appearance and minimap settings](docs/screenshots/bis_options_01.webp)
 
-The lists are the ones from the [Wowhead class guides](https://www.wowhead.com/forever/guides/classes) for WoW: Forever. Each tab shows the date its guide was last updated.
+![Loot notifications, alert sounds and notification targets](docs/screenshots/bis_options_02.webp)
 
-**Download:** [CurseForge](https://www.curseforge.com/wow/addons/forever-bis-lists) or the [latest GitHub release](https://github.com/mihailfox/forever-bis-lists/releases/latest).
+### BiS browser
 
-**Install:** unzip the `ForeverBisLists` folder into `World of Warcraft/_forever_/Interface/AddOns/`. If the game is already running, type `/reload`.
+![Warrior BiS list with item ranks, sources and inventory status](docs/screenshots/bis_ui_01.webp)
 
-## Maintaining the data
+![Class selector and specialization tabs in the BiS browser](docs/screenshots/bis_ui_02.webp)
 
-The Wowhead guide data can be refreshed from GitHub Actions. The [Refresh BiS Data workflow](.github/workflows/refresh-bis-data.yml) runs weekly and can also be started manually. It validates the generated data and opens or updates a pull request; it never commits generated data directly to `master`. See [the data refresh guide](docs/data-refresh.md) for the process and force-refresh option.
+## Browse gear by class, build and phase
+
+- Switch between all **nine classes** from the class selector.
+- Open the available specialization and build lists in the tabs below the header. The browser starts on your character's class and active specialization.
+- Switch between **Pre-raid** and **Phase 1** gear.
+- Browse slots in the order used by the source guide. Each entry shows its item icon, name, acquisition source, position and guide rating.
+- See whether an item is already **equipped** or available **in your bags**.
+- Only recommendations available to your character's faction are shown.
+- Scroll through longer slot lists and **Shift-click** an item entry to link it in chat.
+- The footer identifies the Wowhead guide and its last updated date.
+
+## Item tooltips
+
+BiS recommendations are added directly to item tooltips, with the item's position, specialization, equipment slot and guide rating. By default, the tooltip highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
+
+Choose a highlight color from **Red, Coral, Gold, Green, Blue or White**. Red is the default.
+
+Turn-in items and tokens are also matched to the BiS items they produce, so the tooltip can show the recommended reward rather than leaving the source item unmarked.
+
+## Loot and quest notifications
+
+Optional alerts identify recommended items when they appear as a **group-loot drop** or a **quest reward**.
+
+The options panel lets you control:
+
+- Whether notifications are enabled.
+- Whether group-loot drops and quest rewards are monitored.
+- Whether an alert uses a visual popup, an audio cue, or both.
+- Which built-in alert sound is played. A test control is included.
+- Which classes and specializations count as notification targets.
+
+The default target is **My Class**, which monitors every specialization for your character's class. Choose **Custom Targets** to monitor complete classes or individual specializations across classes. The visual alert includes the item and the matching specializations and gear slots.
+
+## Quick access
+
+- `/fbis`, `/bis` or `/bislists` — open or close the BiS browser.
+- `/fbis options` or `/fbis config` — open the addon settings.
+- `/fbis all` — show every listed recommendation in item tooltips.
+- `/fbis top` — return tooltips to the default top-three and BiS-only view.
+
+The minimap button can be moved and hidden from the options panel. Left-click it to open the BiS browser; right-click it for a small menu with shortcuts to the browser and settings.
+
+## Installation
+
+1. Download the latest package from [GitHub Releases](https://github.com/mihailfox/forever-bis-lists/releases/latest) or [CurseForge](https://www.curseforge.com/wow/addons/forever-bis-lists).
+2. Extract the `ForeverBisLists` folder into `World of Warcraft/_forever_/Interface/AddOns/`.
+3. Reload the game with `/reload` if it is already running.
+
+## Data
+
+Item recommendations and acquisition details are taken from the [Wowhead World of Warcraft: Forever class guides](https://www.wowhead.com/forever/guides/classes). The browser displays the last-updated date reported for the selected specialization's guide.
 
 ---
 
-**RU:** списки лучших вещей (BiS) по каждому слоту из гайдов Wowhead для всех классов, в одном небольшом окне. В подсказке предмета пишет «BiS 1», «BiS 2», «BiS 3», чтобы не продать нужную вещь. Показывает только то, что доступно твоей фракции; по умолчанию пре-рейд. Открыть: `/fbis`.
+Original addon: [Forever BiS Lists](https://github.com/sorrow8/forever-bis-lists) by [sorrow8](https://github.com/sorrow8).
