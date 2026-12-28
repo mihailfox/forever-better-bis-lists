@@ -1,0 +1,75 @@
+name: Convert README screenshots
+
+on:
+  push:
+    branches:
+      - docs/refresh-readme-functionality
+    paths:
+      - .github/workflows/convert-readme-images.yml
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out documentation branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Convert screenshots and remove WebP sources
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check Pillow
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          directory = Path("docs/screenshots")
+          sources = sorted(directory.glob("*.webp"))
+          expected = {
+              "bis_options_01.webp",
+              "bis_options_02.webp",
+              "bis_ui_01.webp",
+              "bis_ui_02.webp",
+          }
+          found = {path.name for path in sources}
+          if found != expected:
+              raise SystemExit(f"Unexpected screenshot source set: {sorted(found)}")
+
+          for source in sources:
+              destination = source.with_suffix(".jpg")
+              with Image.open(source) as image:
+                  image.convert("RGB").save(
+                      destination,
+                      format="JPEG",
+                      quality=88,
+                      optimize=True,
+                      progressive=True,
+                      subsampling=0,
+                  )
+              with Image.open(destination) as check:
+                  check.verify()
+              print(f"Converted {source} -> {destination}")
+          PY
+
+          git rm docs/screenshots/*.webp
+          git rm .github/workflows/convert-readme-images.yml
+          git add docs/screenshots/*.jpg README.md
+          if git diff --cached --quiet; then
+            echo "No screenshot conversion changes."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs: convert README screenshots to JPEG"
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
