@@ -24,6 +24,10 @@ jobs:
             echo "Checking $file"
             luac5.1 -p "$file"
           done
+      - name: Test guide parser
+        run: python3 -m unittest discover -s tools/tests -v
+      - name: Validate generated BiS data
+        run: lua5.1 tools/validate_data.lua ForeverBisLists/Data.lua
       - name: Validate TOC and package addon
         run: |
           python3 - <<'PY'
