@@ -1,138 +1,484 @@
 local ADDON, ns = ...
 local COLORS = {
- {key="ff3333", label="Red"}, {key="ff7f50", label="Coral"}, {key="ffcc33", label="Gold"},
- {key="55dd88", label="Green"}, {key="66bbff", label="Blue"}, {key="ffffff", label="White"},
+    { key = "ff3333", label = "Red", r = 1, g = 0.20, b = 0.20 },
+    { key = "ff7f50", label = "Coral", r = 1, g = 0.50, b = 0.31 },
+    { key = "ffcc33", label = "Gold", r = 1, g = 0.80, b = 0.20 },
+    { key = "55dd88", label = "Green", r = 0.33, g = 0.87, b = 0.53 },
+    { key = "66bbff", label = "Blue", r = 0.40, g = 0.73, b = 1 },
+    { key = "ffffff", label = "White", r = 1, g = 1, b = 1 },
 }
+
 local SOUNDS = {
- {key="RAID_WARNING",label="Raid Warning"},{key="READY_CHECK",label="Ready Check"},
- {key="ALARM_CLOCK_WARNING_3",label="Alarm Clock"},{key="AUCTION_WINDOW_OPEN",label="Auction Window"},
- {key="LOOT_WINDOW_OPEN",label="Loot Window"},{key="IG_MAINMENU_OPEN",label="Menu Open"},
- {key="IG_MAINMENU_CLOSE",label="Menu Close"},{key="PVP_FLAG_CAPTURED_HORDE",label="Flag Captured"},
+    { key = "RAID_WARNING", label = "Raid Warning" },
+    { key = "READY_CHECK", label = "Ready Check" },
+    { key = "ALARM_CLOCK_WARNING_3", label = "Alarm Clock" },
+    { key = "AUCTION_WINDOW_OPEN", label = "Auction Window" },
+    { key = "LOOT_WINDOW_OPEN", label = "Loot Window" },
+    { key = "IG_MAINMENU_OPEN", label = "Menu Open" },
+    { key = "IG_MAINMENU_CLOSE", label = "Menu Close" },
+    { key = "PVP_FLAG_CAPTURED_HORDE", label = "Flag Captured" },
 }
-local function Label(p,t,template)
- local f=p:CreateFontString(nil,"ARTWORK",template or "GameFontHighlight"); f:SetText(t); return f
+
+local BLUE = { 0.20, 0.62, 0.92 }
+local PANEL_BG = { 0.025, 0.035, 0.055, 0.92 }
+local PANEL_BORDER = { 0.24, 0.34, 0.46, 0.85 }
+local MUTED_BORDER = { 0.24, 0.34, 0.46, 0.55 }
+
+local function Label(parent, text, template)
+    local fontString = parent:CreateFontString(nil, "ARTWORK", template or "GameFontHighlight")
+    fontString:SetText(text)
+    return fontString
 end
-local function Button(p,t,w,fn)
- local b=CreateFrame("Button",nil,p,"UIPanelButtonTemplate"); b:SetSize(w or 110,24); b:SetText(t); b:SetScript("OnClick",fn); return b
+
+local function Button(parent, text, width, onClick)
+    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    button:SetSize(width or 110, 26)
+    button:SetText(text)
+    button:SetScript("OnClick", onClick)
+    return button
 end
-local function Check(p,t,v,fn)
- local c=CreateFrame("CheckButton",nil,p,"InterfaceOptionsCheckButtonTemplate")
- c:SetSize(26,26); c.Text:SetFontObject("GameFontHighlightSmall"); c.Text:SetText(t)
- c:SetChecked(v and true or false); c:SetScript("OnClick",function(self) fn(self:GetChecked()==true) end); return c
+
+local function Check(parent, text, value, onChanged)
+    local checkbox = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
+    checkbox:SetSize(26, 26)
+    checkbox.Text:SetFontObject("GameFontHighlight")
+    checkbox.Text:SetText(text)
+    checkbox:SetChecked(value and true or false)
+    checkbox:SetScript("OnClick", function(self)
+        onChanged(self:GetChecked() == true)
+    end)
+    return checkbox
 end
+
+local function CreateHeader(parent, titleText, subtitleText)
+    local accent = parent:CreateTexture(nil, "ARTWORK")
+    accent:SetTexture("Interface\\Buttons\\WHITE8X8")
+    accent:SetVertexColor(BLUE[1], BLUE[2], BLUE[3], 1)
+    accent:SetSize(3, 38)
+    accent:SetPoint("TOPLEFT", parent, "TOPLEFT", 17, -17)
+
+    local icon = parent:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(30, 30)
+    icon:SetTexture("Interface\\Icons\\INV_Sword_04")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetPoint("LEFT", accent, "RIGHT", 10, 0)
+
+    local title = Label(parent, titleText, "GameFontNormalLarge")
+    title:SetPoint("LEFT", icon, "RIGHT", 10, 0)
+    title:SetTextColor(1, 0.82, 0.35)
+
+    local subtitle = Label(parent, subtitleText or "", "GameFontHighlightSmall")
+    subtitle:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", 0, -6)
+    subtitle:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -12, -36)
+    subtitle:SetJustifyH("LEFT")
+    subtitle:SetWordWrap(true)
+
+    return 72
+end
+
+local function CreateCard(parent, titleText, descriptionText, topOffset, height)
+    local card = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    card:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -topOffset)
+    card:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -topOffset)
+    card:SetHeight(height)
+    card:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = false,
+        edgeSize = 12,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    card:SetBackdropColor(PANEL_BG[1], PANEL_BG[2], PANEL_BG[3], PANEL_BG[4])
+    card:SetBackdropBorderColor(PANEL_BORDER[1], PANEL_BORDER[2], PANEL_BORDER[3], PANEL_BORDER[4])
+
+    local accent = card:CreateTexture(nil, "ARTWORK")
+    accent:SetTexture("Interface\\Buttons\\WHITE8X8")
+    accent:SetVertexColor(BLUE[1], BLUE[2], BLUE[3], 0.9)
+    accent:SetSize(2, 22)
+    accent:SetPoint("TOPLEFT", card, "TOPLEFT", 13, -11)
+
+    local heading = Label(card, titleText, "GameFontNormal")
+    heading:SetPoint("LEFT", accent, "RIGHT", 8, 0)
+    heading:SetTextColor(0.55, 0.78, 1)
+
+    if descriptionText and descriptionText ~= "" then
+        local description = Label(card, descriptionText, "GameFontHighlightSmall")
+        description:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -36)
+        description:SetPoint("TOPRIGHT", card, "TOPRIGHT", -16, -36)
+        description:SetJustifyH("LEFT")
+        description:SetWordWrap(true)
+    end
+
+    local divider = card:CreateTexture(nil, "ARTWORK")
+    divider:SetTexture("Interface\\Buttons\\WHITE8X8")
+    divider:SetVertexColor(MUTED_BORDER[1], MUTED_BORDER[2], MUTED_BORDER[3], MUTED_BORDER[4])
+    divider:SetHeight(1)
+    divider:SetPoint("TOPLEFT", card, "TOPLEFT", 16, -51)
+    divider:SetPoint("TOPRIGHT", card, "TOPRIGHT", -16, -51)
+
+    return card
+end
+
+local function SetCardHeight(card, height)
+    card:SetHeight(height)
+end
+
+local function SetColorButtonState(button, selected)
+    if selected then
+        button:SetBackdrop({
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 12,
+        })
+        button:SetBackdropBorderColor(BLUE[1], BLUE[2], BLUE[3], 1)
+    elseif button.SetBackdrop then
+        button:SetBackdrop(nil)
+    end
+end
+
+local function CreateScrollPanel(panel)
+    local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -6)
+    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 6)
+    scroll:EnableMouseWheel(true)
+
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(640, 900)
+    scroll:SetScrollChild(content)
+
+    local function UpdateWidth(self, width)
+        local available = width or self:GetWidth()
+        if available and available > 200 then
+            content:SetWidth(available - 8)
+        end
+    end
+
+    scroll:HookScript("OnSizeChanged", UpdateWidth)
+    UpdateWidth(scroll, scroll:GetWidth())
+
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local current = self:GetVerticalScroll() or 0
+        local maximum = self:GetVerticalScrollRange() or math.max(0, content:GetHeight() - self:GetHeight())
+        local step = math.max(60, self:GetHeight() * 0.25)
+        self:SetVerticalScroll(math.max(0, math.min(maximum, current - (delta * step))))
+    end)
+
+    panel.optionsScrollFrame = scroll
+    panel.optionsContent = content
+    return content
+end
+
+local function RefreshColorButtons(buttons)
+    local selected = ns.db.tooltipColor or "ff3333"
+    for _, entry in ipairs(buttons) do
+        SetColorButtonState(entry.button, entry.key == selected)
+    end
+end
+
+local function BuildColorCard(parent, top)
+    local card = CreateCard(
+        parent,
+        "TOOLTIP APPEARANCE",
+        "Choose the color used for BiS highlights in item tooltips. Red is the default.",
+        top,
+        112
+    )
+
+    local buttons = {}
+    local x = 20
+    for _, color in ipairs(COLORS) do
+        local button = Button(card, color.label, 78, function()
+            ns.db.tooltipColor = color.key
+            RefreshColorButtons(buttons)
+        end)
+        button:SetPoint("TOPLEFT", card, "TOPLEFT", x, -67)
+        button:SetTextColor(color.r, color.g, color.b)
+        buttons[#buttons + 1] = { key = color.key, button = button }
+        x = x + 84
+    end
+    RefreshColorButtons(buttons)
+    return card
+end
+
+local function BuildMinimapCard(parent, top)
+    local card = CreateCard(
+        parent,
+        "MINIMAP",
+        "Keep the shortcut visible for quick access to the BiS list and settings.",
+        top,
+        105
+    )
+
+    local checkbox = Check(card, "Show Minimap Button", not ns.db.minimap.hide, function(value)
+        ns.db.minimap.hide = not value
+        if ns.minimapButton then
+            ns.minimapButton:SetShown(value)
+        end
+    end)
+    checkbox:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -61)
+    return card
+end
+
+local function BuildNotificationCard(parent, top)
+    local a = ns.db.alerts
+    local card = CreateCard(
+        parent,
+        "ITEM NOTIFICATIONS",
+        "Get an alert when a selected BiS item appears in group loot or as a quest reward.",
+        top,
+        236
+    )
+
+    local enabled = Check(card, "Enable Notifications", a.enabled, function(value)
+        a.enabled = value
+        ns.BuildAlertIndex()
+    end)
+    enabled:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -62)
+
+    local drops = Check(card, "Group Loot Drops", a.drops, function(value)
+        a.drops = value
+    end)
+    drops:SetPoint("TOPLEFT", card, "TOPLEFT", 278, -62)
+
+    local quests = Check(card, "Quest Rewards", a.questRewards, function(value)
+        a.questRewards = value
+    end)
+    quests:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -92)
+
+    local visual = Check(card, "Visual Alert", a.visual, function(value)
+        a.visual = value
+    end)
+    visual:SetPoint("TOPLEFT", card, "TOPLEFT", 278, -92)
+
+    local audio = Check(card, "Audio Alert", a.audio, function(value)
+        a.audio = value
+    end)
+    audio:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -122)
+
+    local testSound = Button(card, "Test Sound", 112, function()
+        ns.PlayAlertSound(true)
+    end)
+    testSound:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -169)
+
+    local testVisual = Button(card, "Test Visual Alert", 145, function()
+        ns.ShowItemAlert(0, "Example BiS Item", {
+            "Warrior Arms - Head",
+            "Mage Frost - Trinket",
+        }, "drop")
+    end)
+    testVisual:SetPoint("LEFT", testSound, "RIGHT", 10, 0)
+
+    Label(card, "Alert sound:", "GameFontHighlightSmall"):SetPoint("LEFT", card, "LEFT", 18, -211)
+
+    local sound
+    local function RefreshSound()
+        for _, entry in ipairs(SOUNDS) do
+            if entry.key == a.sound then
+                sound:SetText(entry.label)
+                return
+            end
+        end
+        sound:SetText(SOUNDS[1].label)
+    end
+
+    sound = Button(card, "", 170, function()
+        local index = 1
+        for i, entry in ipairs(SOUNDS) do
+            if entry.key == a.sound then
+                index = i
+                break
+            end
+        end
+        index = index % #SOUNDS + 1
+        a.sound = SOUNDS[index].key
+        RefreshSound()
+    end)
+    sound:SetPoint("LEFT", card, "LEFT", 112, -211)
+    RefreshSound()
+
+    return card
+end
+
+local function BuildTargetCard(parent, top)
+    local a = ns.db.alerts
+    local classCount = #ns.CLASS_ORDER
+    local rows = {}
+    local estimatedHeight = 90
+
+    local card = CreateCard(
+        parent,
+        "NOTIFICATION TARGETS",
+        "Choose which class specializations should trigger item alerts.",
+        top,
+        100
+    )
+
+    local mode
+    mode = Button(card, "", 254, function()
+        a.selectionMode = a.selectionMode == "own" and "custom" or "own"
+        mode:SetText(a.selectionMode == "own" and "All Specs for My Class (Default)" or "Custom Classes and Specs")
+        ns.BuildAlertIndex()
+    end)
+    mode:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -62)
+    mode:SetText(a.selectionMode == "own" and "All Specs for My Class (Default)" or "Custom Classes and Specs")
+
+    Label(
+        card,
+        "In custom mode, a selected class includes all its specs; individual specs can also be selected.",
+        "GameFontHighlightSmall"
+    ):SetPoint("TOPLEFT", card, "TOPLEFT", 286, -66)
+
+    local y = -104
+    for _, class in ipairs(ns.CLASS_ORDER) do
+        local specs = {}
+        for _, spec in ipairs(ns.data.specs) do
+            if spec.class == class then
+                specs[#specs + 1] = spec
+            end
+        end
+
+        local classCheckbox = Check(card, ns.CLASS_NAMES[class], a.classes[class], function(value)
+            a.classes[class] = value
+            if value then
+                for _, spec in ipairs(ns.data.specs) do
+                    if spec.class == class then
+                        a.specs[spec.key] = nil
+                    end
+                end
+            end
+            ns.BuildAlertIndex()
+        end)
+        classCheckbox:SetPoint("TOPLEFT", card, "TOPLEFT", 18, y)
+
+        y = y - 28
+        local specRows = math.max(1, math.ceil(#specs / 3))
+        for index, spec in ipairs(specs) do
+            local specCheckbox = Check(card, spec.name, a.specs[spec.key], function(value)
+                a.specs[spec.key] = value
+                ns.BuildAlertIndex()
+            end)
+            local column = (index - 1) % 3
+            local row = math.floor((index - 1) / 3)
+            specCheckbox:SetPoint("TOPLEFT", card, "TOPLEFT", 42 + column * 180, y - row * 25)
+        end
+        y = y - (specRows * 25) - 8
+    end
+
+    estimatedHeight = math.max(100, math.abs(y) + 18)
+    SetCardHeight(card, estimatedHeight)
+    return card
+end
+
 function ns.PlayAlertSound(force)
- local a=ns.db and ns.db.alerts
- if not a or (not a.audio and not force) then return end
- local kit=SOUNDKIT and SOUNDKIT[a.sound]
- if kit and PlaySound then PlaySound(kit,"Master") elseif PlaySound then PlaySound(8959,"Master") end
+    local alerts = ns.db and ns.db.alerts
+    if not alerts or (not alerts.audio and not force) then
+        return
+    end
+
+    local soundKit = SOUNDKIT and SOUNDKIT[alerts.sound]
+    if soundKit and PlaySound then
+        PlaySound(soundKit, "Master")
+    elseif PlaySound then
+        PlaySound(8959, "Master")
+    end
 end
-function ns.ShowItemAlert(id,name,matches,sourceType)
- local a=ns.db and ns.db.alerts
- if not a or not a.visual then return end
- if not ns.alertFrame then
-  local f=CreateFrame("Frame","ForeverBisListsAlertFrame",UIParent,"BackdropTemplate")
-  f:SetSize(400,130); f:SetFrameStrata("HIGH"); f:SetClampedToScreen(true); f:SetPoint("TOP",UIParent,"TOP",0,-115)
-  f:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background-Dark",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",tile=true,tileSize=16,edgeSize=14,insets={left=3,right=3,top=3,bottom=3}})
-  f.title=Label(f,"BIS ITEM AVAILABLE","GameFontNormalLarge"); f.title:SetPoint("TOPLEFT",14,-12); f.title:SetTextColor(1,0.82,0.25)
-  f.item=Label(f,"","GameFontHighlightLarge"); f.item:SetPoint("TOPLEFT",14,-38); f.item:SetWidth(365)
-  f.kind=Label(f,"","GameFontHighlight"); f.kind:SetPoint("TOPLEFT",f.item,"BOTTOMLEFT",0,-5)
-  f.matches=Label(f,"","GameFontHighlightSmall"); f.matches:SetPoint("TOPLEFT",f.kind,"BOTTOMLEFT",0,-5); f.matches:SetWidth(365); f.matches:SetJustifyH("LEFT")
-  local close=Button(f,"x",22,function() f:Hide() end); close:SetPoint("TOPRIGHT",-8,-8)
-  ns.alertFrame=f
- end
- local f=ns.alertFrame
- local shown={}; for i=1,math.min(#matches,4) do shown[#shown+1]=matches[i] end
- if #matches>4 then shown[#shown+1]="and "..(#matches-4).." more" end
- f.item:SetText(name)
- f.kind:SetText(sourceType=="quest" and "Quest reward" or "Group loot roll")
- f.matches:SetText(table.concat(shown,"\\n"))
- f:SetHeight(108+math.min(#shown,4)*15); f:Show()
+
+function ns.ShowItemAlert(id, name, matches, sourceType)
+    local alerts = ns.db and ns.db.alerts
+    if not alerts or not alerts.visual then
+        return
+    end
+
+    if not ns.alertFrame then
+        local frame = CreateFrame("Frame", "ForeverBisListsAlertFrame", UIParent, "BackdropTemplate")
+        frame:SetSize(400, 130)
+        frame:SetFrameStrata("HIGH")
+        frame:SetClampedToScreen(true)
+        frame:SetPoint("TOP", UIParent, "TOP", 0, -115)
+        frame:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true,
+            tileSize = 16,
+            edgeSize = 14,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+
+        frame.title = Label(frame, "BIS ITEM AVAILABLE", "GameFontNormalLarge")
+        frame.title:SetPoint("TOPLEFT", 14, -12)
+        frame.title:SetTextColor(1, 0.82, 0.25)
+
+        frame.item = Label(frame, "", "GameFontHighlightLarge")
+        frame.item:SetPoint("TOPLEFT", 14, -38)
+        frame.item:SetWidth(365)
+
+        frame.kind = Label(frame, "", "GameFontHighlight")
+        frame.kind:SetPoint("TOPLEFT", frame.item, "BOTTOMLEFT", 0, -5)
+
+        frame.matches = Label(frame, "", "GameFontHighlightSmall")
+        frame.matches:SetPoint("TOPLEFT", frame.kind, "BOTTOMLEFT", 0, -5)
+        frame.matches:SetWidth(365)
+        frame.matches:SetJustifyH("LEFT")
+
+        local close = Button(frame, "x", 22, function()
+            frame:Hide()
+        end)
+        close:SetPoint("TOPRIGHT", -8, -8)
+        ns.alertFrame = frame
+    end
+
+    local frame = ns.alertFrame
+    local shown = {}
+    for index = 1, math.min(#matches, 4) do
+        shown[#shown + 1] = matches[index]
+    end
+    if #matches > 4 then
+        shown[#shown + 1] = "and " .. (#matches - 4) .. " more"
+    end
+
+    frame.item:SetText(name)
+    frame.kind:SetText(sourceType == "quest" and "Quest reward" or "Group loot roll")
+    frame.matches:SetText(table.concat(shown, "\n"))
+    frame:SetHeight(108 + math.min(#shown, 4) * 15)
+    frame:Show()
 end
+
 local function Register(panel)
- local c=Settings.RegisterCanvasLayoutCategory(panel,panel.name); Settings.RegisterAddOnCategory(c); return c:GetID()
+    local category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+    Settings.RegisterAddOnCategory(category)
+    return category:GetID()
 end
+
 local function CreatePanel()
- local panel=CreateFrame("Frame"); panel.name="Alerts & Appearance"; panel:SetHeight(900)
- local scroll=CreateFrame("ScrollFrame",nil,panel,"UIPanelScrollFrameTemplate")
- scroll:SetPoint("TOPLEFT",4,-6); scroll:SetPoint("BOTTOMRIGHT",-30,6)
- local content=CreateFrame("Frame",nil,scroll); content:SetSize(700,880); scroll:SetScrollChild(content)
- local y=-18
- Label(content,"Forever BiS Lists","GameFontNormalLarge"):SetPoint("TOPLEFT",18,y); y=y-28
- Label(content,"Tooltip emphasis and item notifications. Settings are saved per character account.","GameFontHighlightSmall"):SetPoint("TOPLEFT",18,y); y=y-45
- Label(content,"TOOLTIP APPEARANCE","GameFontNormal"):SetPoint("TOPLEFT",18,y); y=y-30
- Label(content,"Highlight color (red by default):","GameFontHighlight"):SetPoint("TOPLEFT",22,y)
- local x=22
- for _,c in ipairs(COLORS) do
-  local b=Button(content,c.label,76,function() ns.db.tooltipColor=c.key end)
-  b:SetPoint("TOPLEFT",x,y-26); x=x+81
- end
- y=y-68
- Label(content,"MINIMAP","GameFontNormal"):SetPoint("TOPLEFT",18,y)
- local minimap=Check(content,"Show minimap button",not ns.db.minimap.hide,function(v)
-  ns.db.minimap.hide=not v
-  if ns.minimapButton then ns.minimapButton:SetShown(v) end
- end)
- minimap:SetPoint("TOPLEFT",20,y-25)
- y=y-68
- local a=ns.db.alerts
- Label(content,"ITEM NOTIFICATIONS","GameFontNormal"):SetPoint("TOPLEFT",18,y); y=y-28
- local enabled=Check(content,"Enable notifications",a.enabled,function(v) a.enabled=v; ns.BuildAlertIndex() end); enabled:SetPoint("TOPLEFT",20,y)
- local drops=Check(content,"Group loot drops",a.drops,function(v) a.drops=v end); drops:SetPoint("TOPLEFT",255,y)
- y=y-30
- local quests=Check(content,"Quest rewards",a.questRewards,function(v) a.questRewards=v end); quests:SetPoint("TOPLEFT",20,y)
- local visual=Check(content,"Visual alert",a.visual,function(v) a.visual=v end); visual:SetPoint("TOPLEFT",255,y)
- y=y-30
- local audio=Check(content,"Audio alert",a.audio,function(v) a.audio=v end); audio:SetPoint("TOPLEFT",20,y)
- local test=Button(content,"Test sound",100,function() ns.PlayAlertSound(true) end); test:SetPoint("LEFT",audio,"RIGHT",125,0)
- local testVisual=Button(content,"Test alert",100,function()
-  ns.ShowItemAlert(0,"Example BiS item",{"Warrior Arms - Head","Mage Frost - Trinket"},"drop")
- end)
- testVisual:SetPoint("LEFT",test,"RIGHT",8,0)
- y=y-40
- Label(content,"Alert sound:","GameFontHighlight"):SetPoint("TOPLEFT",22,y)
- local sound
- local function RefreshSound()
-  for i,s in ipairs(SOUNDS) do if s.key==a.sound then sound:SetText(s.label); return end end
-  sound:SetText(SOUNDS[1].label)
- end
- sound=Button(content,"",165,function()
-  local n=1; for i,s in ipairs(SOUNDS) do if s.key==a.sound then n=i end end
-  n=n%#SOUNDS+1; a.sound=SOUNDS[n].key; RefreshSound()
- end); sound:SetPoint("LEFT",content,"TOPLEFT",135,y-4); RefreshSound()
- y=y-50
- Label(content,"NOTIFICATION TARGETS","GameFontNormal"):SetPoint("TOPLEFT",18,y); y=y-27
- local mode
- mode=Button(content,"",230,function()
-  a.selectionMode=a.selectionMode=="own" and "custom" or "own"
-  mode:SetText(a.selectionMode=="own" and "All specs for my class (default)" or "Custom classes and specs")
-  ns.BuildAlertIndex()
- end)
- mode:SetPoint("TOPLEFT",22,y)
- mode:SetText(a.selectionMode=="own" and "All specs for my class (default)" or "Custom classes and specs")
- y=y-32
- Label(content,"Custom mode: selecting a class includes all its specs. You may also select individual specs from any class.","GameFontHighlightSmall"):SetPoint("TOPLEFT",22,y); y=y-30
- for _,class in ipairs(ns.CLASS_ORDER) do
-  local classCB=Check(content,ns.CLASS_NAMES[class],a.classes[class],function(v)
-   a.classes[class]=v
-   if v then for _,s in ipairs(ns.data.specs) do if s.class==class then a.specs[s.key]=nil end end end
-   ns.BuildAlertIndex()
-  end)
-  classCB:SetPoint("TOPLEFT",24,y)
-  local specs={}
-  for _,s in ipairs(ns.data.specs) do if s.class==class then specs[#specs+1]=s end end
-  y=y-26
-  for i,spec in ipairs(specs) do
-   local specCB=Check(content,spec.name,a.specs[spec.key],function(v)
-    a.specs[spec.key]=v; ns.BuildAlertIndex()
-   end)
-   local col=(i-1)%3; local row=math.floor((i-1)/3)
-   specCB:SetPoint("TOPLEFT",48+col*175,y-row*25)
-  end
-  y=y-math.max(1,math.ceil(#specs/3))*25-8
- end
- content:SetHeight(math.abs(y)+25)
- return panel
+    local panel = CreateFrame("Frame")
+    panel.name = "Alerts & Appearance"
+    panel:SetHeight(1600)
+
+    local content = CreateScrollPanel(panel)
+    local y = 0
+
+    y = y + CreateHeader(
+        content,
+        "Forever BiS Lists",
+        "Configure tooltip highlights, item notifications and the class specializations monitored for BiS upgrades."
+    )
+
+    local card = BuildColorCard(content, y)
+    y = y + card:GetHeight() + 14
+
+    card = BuildMinimapCard(content, y)
+    y = y + card:GetHeight() + 14
+
+    card = BuildNotificationCard(content, y)
+    y = y + card:GetHeight() + 14
+
+    card = BuildTargetCard(content, y)
+    y = y + card:GetHeight() + 22
+
+    content:SetHeight(y)
+    return panel
 end
+
 function ns.InitOptions()
- local panel=CreatePanel(); ns.optionsCategoryID=Register(panel)
+    local panel = CreatePanel()
+    ns.optionsCategoryID = Register(panel)
 end
