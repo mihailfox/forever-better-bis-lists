@@ -1,4 +1,4 @@
-# Builds ForeverBisLists/Data.lua from the Wowhead Forever BiS guides of every class.
+# Builds ForeverBetterBiSLists/Data.lua from the Wowhead Forever BiS guides of every class.
 # Run: python -I tools/build_data.py
 # Every slot table of a guide becomes a ranked list, in the guide's own order.
 import concurrent.futures
@@ -45,7 +45,7 @@ GUIDES = [
 ]
 UA = {"User-Agent": "Mozilla/5.0"}
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "ForeverBisLists", "Data.lua")
+OUT = os.path.join(HERE, "..", "ForeverBetterBiSLists", "Data.lua")
 CACHE = os.path.join(HERE, ".cache")
 # items that are handed in, combined or upgraded for gear: tier tokens, Head of Onyxia, dungeon set 1
 # pieces. Kept by hand, checked against the Wowhead tooltips (class, slot, quest requirements).

@@ -590,7 +590,7 @@ local function SavePosition(self)
 end
 
 local function Create()
-	frame = CreateFrame("Frame", "ForeverBisListsFrame", UIParent, "BackdropTemplate")
+	frame = CreateFrame("Frame", "ForeverBetterBiSListsFrame", UIParent, "BackdropTemplate")
 	frame:SetSize(W, H)
 	frame:SetBackdrop({
 		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
@@ -616,7 +616,7 @@ local function Create()
 	local frameShade = Fill(frame, "BACKGROUND", 0.025, 0.018, 0.010, 0.38)
 	frameShade:SetAllPoints()
 	if UISpecialFrames then
-		table.insert(UISpecialFrames, "ForeverBisListsFrame") -- Escape closes it
+		table.insert(UISpecialFrames, "ForeverBetterBiSListsFrame") -- Escape closes it
 	end
 
 	-- Blizzard-style title row, class picker, phase picker and specialization tabs.

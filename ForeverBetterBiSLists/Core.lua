@@ -1,4 +1,4 @@
--- Forever BiS Lists: ranked gear lists, item tooltips and configurable item alerts.
+-- Forever Better BiS Lists: ranked gear lists, item tooltips and configurable item alerts.
 local ADDON, ns = ...
 ns.ADDON = ADDON
 ns.QUALITY = { [0]="9d9d9d","ffffff","1eff00","0070dd","a335ee","ff8000" }
@@ -354,8 +354,12 @@ end
 local init=CreateFrame("Frame")
 init:RegisterEvent("PLAYER_LOGIN")
 init:SetScript("OnEvent",function()
- ForeverBisListsDB=ForeverBisListsDB or {}
- local db=ForeverBisListsDB; ns.db=db; InitDB(db)
+ -- Preserve existing account settings when upgrading from the previous addon name.
+ if type(ForeverBetterBiSListsDB) ~= "table" then
+  local legacyDB = _G["Forever" .. "BisListsDB"]
+  ForeverBetterBiSListsDB = type(legacyDB) == "table" and legacyDB or {}
+ end
+ local db=ForeverBetterBiSListsDB; ns.db=db; InitDB(db)
  if type(db.spec)~="table" then db.spec={} end
  if type(db.slot)~="table" then db.slot={} end
  local phaseKnown=false; for _,p in ipairs(ns.PHASES) do if p.id==db.phase then phaseKnown=true end end
@@ -364,10 +368,10 @@ init:SetScript("OnEvent",function()
  if ns.InitOptions then ns.InitOptions() end
  if ns.InitMinimap then ns.InitMinimap() end
 end)
-SLASH_FOREVERBISLISTS1="/fbis"
-SLASH_FOREVERBISLISTS2="/bis"
-SLASH_FOREVERBISLISTS3="/bislists"
-SlashCmdList["FOREVERBISLISTS"]=function(msg)
+SLASH_FOREVERBETTERBISLISTS1="/fbis"
+SLASH_FOREVERBETTERBISLISTS2="/bis"
+SLASH_FOREVERBETTERBISLISTS3="/bislists"
+SlashCmdList["FOREVERBETTERBISLISTS"]=function(msg)
  if not ns.db then return end
  msg=(msg or ""):lower():match("^%s*(.-)%s*$")
  if msg=="all" or msg=="top" then

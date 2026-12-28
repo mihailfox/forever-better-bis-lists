@@ -32,8 +32,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tools/tests -v
-          lua5.1 tools/validate_data.lua ForeverBisLists/Data.lua
-          find ForeverBisLists -type f -name '*.lua' -print0 | while IFS= read -r -d '' file; do
+          lua5.1 tools/validate_data.lua ForeverBetterBiSLists/Data.lua
+          find ForeverBetterBiSLists -type f -name '*.lua' -print0 | while IFS= read -r -d '' file; do
             luac5.1 -p "$file"
           done
       - name: Bump addon version, commit and tag
@@ -46,7 +46,7 @@ jobs:
             echo "::error::Run this workflow from master after the feature branch is reviewed and merged."
             exit 1
           fi
-          VERSION="$(sed -nE 's/^## Version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' ForeverBisLists/ForeverBisLists.toc)"
+          VERSION="$(sed -nE 's/^## Version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' ForeverBetterBiSLists/ForeverBetterBiSLists.toc)"
           [[ "${VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "Invalid TOC version"; exit 1; }
           major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}; patch=${BASH_REMATCH[3]}
           case "${BUMP_TYPE}" in
@@ -60,11 +60,11 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
             echo "::error::Tag already exists: ${tag}"; exit 1
           fi
-          sed -i -E "s/^## Version:.*/## Version: ${next}/" ForeverBisLists/ForeverBisLists.toc
+          sed -i -E "s/^## Version:.*/## Version: ${next}/" ForeverBetterBiSLists/ForeverBetterBiSLists.toc
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ForeverBisLists/ForeverBisLists.toc
+          git add ForeverBetterBiSLists/ForeverBetterBiSLists.toc
           git commit -m "chore(release): ${tag}"
-          git tag -a "${tag}" -m "Forever BiS Lists ${tag}"
+          git tag -a "${tag}" -m "Forever Better BiS Lists ${tag}"
           git push --atomic origin HEAD:refs/heads/master "refs/tags/${tag}"
           gh workflow run publish-release.yml --ref master --field "release_tag=${tag}"
