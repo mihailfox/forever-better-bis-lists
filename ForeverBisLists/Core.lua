@@ -310,19 +310,41 @@ local function InitDB(db)
  if type(db.spec)~="table" then db.spec={} end
  local _,playerClass=UnitClass("player")
  ns.playerClass=playerClass
- local needsDefaultSelection=db.viewClass==nil
+
+ -- SavedVariables are account-wide, so keep the selected guide class/spec per character.
+ local characterKey=UnitGUID and UnitGUID("player")
+ if not characterKey then
+  local name=UnitName("player") or "Player"
+  local realm=GetRealmName and GetRealmName() or ""
+  characterKey=name.."@"..realm
+ end
+ ns.characterKey=characterKey
+
+ db.characters=type(db.characters)=="table" and db.characters or {}
+ local characterState=db.characters[characterKey]
+ if type(characterState)~="table" then
+  characterState={viewClass=playerClass,specs={}}
+  -- One-time migration: preserve prior saved spec choices for this first character,
+  -- then replace its current class choice with the active in-game specialization.
+  if not db.characterStateMigrationDone then
+   for classKey,specKey in pairs(db.spec) do characterState.specs[classKey]=specKey end
+   db.characterStateMigrationDone=true
+  end
+  db.characters[characterKey]=characterState
+ end
+ if type(characterState.specs)~="table" then characterState.specs={} end
  local validViewClass=false
  for _,classKey in ipairs(ns.CLASS_ORDER) do
-  if db.viewClass==classKey then validViewClass=true; break end
+  if characterState.viewClass==classKey then validViewClass=true; break end
  end
- if not validViewClass then
-  db.viewClass=playerClass
-  needsDefaultSelection=true
+ if not validViewClass then characterState.viewClass=playerClass end
+ if not characterState.specs[playerClass] then
+  characterState.specs[playerClass]=ns.DefaultPlayerSpecKey(playerClass)
  end
- if needsDefaultSelection then
-  db.spec[playerClass]=ns.DefaultPlayerSpecKey(playerClass) or db.spec[playerClass]
- end
- if not db.spec[playerClass] then db.spec[playerClass]=ns.DefaultPlayerSpecKey(playerClass) end
+
+ ns.characterSettings=characterState
+ db.viewClass=characterState.viewClass
+ db.spec=characterState.specs
  if type(db.slot)~="table" then db.slot={} end
  db.minimap=type(db.minimap)=="table" and db.minimap or {}
  if db.minimap.hide==nil then db.minimap.hide=false end
