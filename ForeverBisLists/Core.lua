@@ -198,6 +198,10 @@ local function IDFromQuestInfo(info)
  if type(info.itemID)=="number" then return info.itemID end
  if type(info.hyperlink)=="string" then return tonumber(info.hyperlink:match("item:(%d+)")) end
  if type(info.link)=="string" then return tonumber(info.link:match("item:(%d+)")) end
+ if C_Item and C_Item.GetItemInfo then
+  local itemID=info.itemID
+  if type(itemID)=="number" then return itemID end
+ end
 end
 local function CheckQuestRewards()
  local a=ns.db and ns.db.alerts
