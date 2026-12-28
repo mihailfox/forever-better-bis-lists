@@ -22,7 +22,7 @@ Forever BiS Lists shows the ranked Best in Slot gear lists from the Wowhead clas
 
 The lists are the ones from the [Wowhead class guides](https://www.wowhead.com/forever/guides/classes) for WoW: Forever. Each tab shows the date its guide was last updated.
 
-**Download:** [CurseForge](https://www.curseforge.com/wow/addons/forever-bis-lists) or the [latest GitHub release](https://github.com/sorrow8/forever-bis-lists/releases/latest).
+**Download:** [CurseForge](https://www.curseforge.com/wow/addons/forever-bis-lists) or the [latest GitHub release](https://github.com/mihailfox/forever-bis-lists/releases/latest).
 
 **Install:** unzip the `ForeverBisLists` folder into `World of Warcraft/_forever_/Interface/AddOns/`. If the game is already running, type `/reload`.
 
