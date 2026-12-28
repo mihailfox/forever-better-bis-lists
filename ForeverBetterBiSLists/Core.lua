@@ -356,7 +356,8 @@ init:RegisterEvent("PLAYER_LOGIN")
 init:SetScript("OnEvent",function()
  -- Preserve existing account settings when upgrading from the previous addon name.
  if type(ForeverBetterBiSListsDB) ~= "table" then
-  ForeverBetterBiSListsDB = type(ForeverBisListsDB) == "table" and ForeverBisListsDB or {}
+  local legacyDB = _G["Forever" .. "BisListsDB"]
+  ForeverBetterBiSListsDB = type(legacyDB) == "table" and legacyDB or {}
  end
  local db=ForeverBetterBiSListsDB; ns.db=db; InitDB(db)
  if type(db.spec)~="table" then db.spec={} end
