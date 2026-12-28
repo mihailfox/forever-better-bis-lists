@@ -6,6 +6,8 @@ import datetime
 import json
 import os
 import re
+import time
+import urllib.error
 import urllib.request
 
 BASE = "https://www.wowhead.com/forever/"
@@ -73,23 +75,78 @@ ORDER = ["Head", "Neck", "Shoulders", "Back", "Chest", "Wrists", "Hands", "Waist
 
 def fetch(url):
     req = urllib.request.Request(url, headers=UA)
-    return urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+    transient_statuses = {408, 425, 429, 500, 502, 503, 504}
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as response:
+                return response.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as error:
+            if error.code not in transient_statuses or attempt == 2:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
 
 
 # Names --------------------------------------------------------------------
 
 os.makedirs(CACHE, exist_ok=True)
 NAMES_FILE = os.path.join(CACHE, "names.json")
+CACHE_VERSION = 2
+CACHE_TTL_SECONDS = 30 * 24 * 60 * 60
+FORCE_REFRESH = os.environ.get("BIS_DATA_FORCE_REFRESH", "").lower() in ("1", "true", "yes")
+
+# The versioned cache stores successful lookup timestamps separately from their
+# values. This lets automated refreshes expire stale tooltip metadata and retry
+# previous failed lookups instead of treating cached null values as permanent.
 try:
-    NAMES = json.load(open(NAMES_FILE, encoding="utf-8"))
-except Exception:
+    with open(NAMES_FILE, encoding="utf-8") as cache_file:
+        cached = json.load(cache_file)
+    if isinstance(cached, dict) and cached.get("_cache_version") == CACHE_VERSION:
+        NAMES = cached.get("entries", {})
+        NAMES_FETCHED_AT = cached.get("fetched_at", {})
+        if not isinstance(NAMES, dict):
+            NAMES = {}
+        if not isinstance(NAMES_FETCHED_AT, dict):
+            NAMES_FETCHED_AT = {}
+    else:
+        # Migrate the previous flat cache format. Existing successful entries
+        # are treated as fresh for one TTL window; missing/failed entries retry.
+        NAMES = cached if isinstance(cached, dict) else {}
+        migrated_at = time.time()
+        NAMES_FETCHED_AT = {
+            key: migrated_at for key, value in NAMES.items()
+            if isinstance(value, dict)
+        }
+except (OSError, ValueError, TypeError):
     NAMES = {}
+    NAMES_FETCHED_AT = {}
+
+
+def cache_is_fresh(key, now=None):
+    fetched_at = NAMES_FETCHED_AT.get(key)
+    if not isinstance(fetched_at, (int, float)):
+        return False
+    now = time.time() if now is None else now
+    age = now - fetched_at
+    return 0 <= age < CACHE_TTL_SECONDS
+
+
+def needs_lookup(kind, ident, now=None):
+    key = "%s:%s" % (kind, ident)
+    cached = NAMES.get(key)
+    if FORCE_REFRESH or not isinstance(cached, dict):
+        return True
+    if kind == "item" and "lv" not in cached:
+        return True
+    return not cache_is_fresh(key, now)
 
 
 def lookup(kind, ident):
     key = "%s:%s" % (kind, ident)
     had = NAMES.get(key)
-    if key in NAMES and not (kind == "item" and had and "lv" not in had):
+    if not needs_lookup(kind, ident):
         return had
     val = None
     if kind in ("item", "npc", "quest", "zone", "currency", "spell", "object"):
@@ -118,8 +175,12 @@ def lookup(kind, ident):
         except Exception:
             val = None
     if val is None and had:
-        return had  # the request failed: keep what was known, and ask again next time
+        return had  # preserve known data, but leave its old timestamp so it is retried
     NAMES[key] = val
+    if val is None:
+        NAMES_FETCHED_AT.pop(key, None)
+    else:
+        NAMES_FETCHED_AT[key] = time.time()
     return val
 
 
@@ -157,12 +218,16 @@ def name_of(kind, ident):
 
 
 def prefetch(keys):
-    # an item cached before its level and "Dropped by" line were kept is asked for again
-    todo = [k for k in sorted(set(keys)) if "%s:%s" % k not in NAMES
-            or (k[0] == "item" and NAMES["%s:%s" % k] and "lv" not in NAMES["%s:%s" % k])]
+    todo = [k for k in sorted(set(keys)) if needs_lookup(*k)]
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(lambda k: lookup(*k), todo))
-    json.dump(NAMES, open(NAMES_FILE, "w", encoding="utf-8"))
+    cache_data = {
+        "_cache_version": CACHE_VERSION,
+        "entries": NAMES,
+        "fetched_at": NAMES_FETCHED_AT,
+    }
+    with open(NAMES_FILE, "w", encoding="utf-8") as cache_file:
+        json.dump(cache_data, cache_file, ensure_ascii=False)
 
 
 # Parsing ------------------------------------------------------------------
@@ -645,6 +710,27 @@ def lua_str(s):
     return '"' + s.replace(BS, BS + BS).replace('"', BS + '"') + '"'
 
 
+BUILT_LINE = re.compile(r'(?m)^  built = "([0-9]{4}-[0-9]{2}-[0-9]{2})",$')
+
+
+def preserve_build_date_if_unchanged(generated, existing):
+    old_date = BUILT_LINE.search(existing)
+    new_date = BUILT_LINE.search(generated)
+    if not old_date or not new_date:
+        return generated
+    marker = '  built = "__BUILD_DATE__",'
+    old_normalized = BUILT_LINE.sub(marker, existing, count=1)
+    new_normalized = BUILT_LINE.sub(marker, generated, count=1)
+    if old_normalized == new_normalized:
+        return BUILT_LINE.sub(
+            '  built = "%s",' % old_date.group(1),
+            generated,
+            count=1,
+        )
+    return generated
+
+
+
 def main():
     def load(g):
         cls, key, name, path = g[:4]
@@ -757,8 +843,12 @@ def main():
     L.append("  },")
     L.append("}")
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    generated = "\n".join(L) + "\n"
+    if os.path.isfile(OUT):
+        with open(OUT, encoding="utf-8") as existing_file:
+            generated = preserve_build_date_if_unchanged(generated, existing_file.read())
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(L) + "\n")
+        f.write(generated)
     for sp in specs:
         print("%-8s %-14s %s | %2d slots %3d rows | %s" % (
             sp["class"], sp["name"], sp["modified"], len(sp["slots"]), sum(len(s["rows"]) for s in sp["slots"]),
