@@ -585,7 +585,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
         frame.title:SetTextColor(1, 0.82, 0.35)
 
         frame.source = Label(frame, "", "GameFontHighlightSmall")
-        frame.source:SetPoint("RIGHT", close, "LEFT", -10, 0)
+        frame.source:SetPoint("RIGHT", frame, "RIGHT", -42, -20)
 
         local close = CreateFrame("Button", nil, frame)
         close:SetSize(24, 24)
@@ -626,7 +626,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
 
         frame.itemHint = Label(frame, "A matching item is available for your selected BiS targets.", "GameFontHighlightSmall")
         frame.itemHint:SetPoint("TOPLEFT", frame.item, "BOTTOMLEFT", 0, -5)
-        frame.itemHint:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -80)
+        frame.itemHint:SetPoint("TOPRIGHT", frame.item, "BOTTOMRIGHT", 0, -5)
         frame.itemHint:SetTextColor(0.62, 0.68, 0.76)
 
         local divider = frame:CreateTexture(nil, "ARTWORK")
