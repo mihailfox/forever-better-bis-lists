@@ -615,7 +615,7 @@ local function Create()
 	left:SetPoint("TOPLEFT", PAD, -(HEAD_H + PAD))
 	left:SetSize(LEFT_W, H - HEAD_H - FOOT_H - PAD)
 	local most = 0
-	for _, spec in ipairs(ns.specs) do
+	for _, spec in ipairs(ns.data.specs) do
 		most = math.max(most, #spec.slots)
 	end
 	for i = 1, most do
@@ -676,7 +676,12 @@ local function Create()
 	frame:RegisterEvent("BAG_UPDATE_DELAYED")
 	frame:SetScript("OnEvent", function() ns.Refresh() end)
 	frame:SetScript("OnShow", function() ns.Refresh() end)
-	frame:SetScript("OnHide", function() frame.phase.menu:Hide() end)
+	frame:SetScript("OnHide", function()
+		frame.phase.menu:Hide()
+		if frame.classPicker and frame.classPicker.menu then
+			frame.classPicker.menu:Hide()
+		end
+	end)
 	frame:Hide()
 end
 
