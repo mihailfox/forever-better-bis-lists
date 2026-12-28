@@ -115,8 +115,12 @@ local function AddEntry(tooltip,e,name)
  end
  if text then
   local color=TooltipColor()
-  tooltip:AddLine(("|cff%s|A:common-icon-checkmark:0:0|a %s|r"):format(color,text))
+  tooltip:AddLine(("|cff%s%s|r"):format(color,text))
   local line=tooltip.GetLine and tooltip:GetLine(tooltip:NumLines())
+  if not line and tooltip.GetName then
+   local tooltipName=tooltip:GetName()
+   line=tooltipName and _G[tooltipName.."TextLeft"..tooltip:NumLines()] or nil
+  end
   if line and line.SetFont then
    local face,size=line:GetFont()
    if face then line:SetFont(face,size,"OUTLINE") end
@@ -224,15 +228,18 @@ local function CheckQuestRewards()
 end
 local function RegisterAlertEvents()
  local f=CreateFrame("Frame")
- for _,event in ipairs({"START_LOOT_ROLL","QUEST_COMPLETE","QUEST_LOOT_RECEIVED","LOOT_OPENED"}) do f:RegisterEvent(event) end
- f:SetScript("OnEvent",function(_,event,arg1,arg2)
+ for _,event in ipairs({"START_LOOT_ROLL","QUEST_COMPLETE","QUEST_LOOT_RECEIVED"}) do f:RegisterEvent(event) end
+ f:SetScript("OnEvent",function(_,event,...)
+  local arg1,arg2,arg3=...
   if event=="START_LOOT_ROLL" then
    local id=GetRollItemID(arg1); if id then Notify(id,"drop","roll:"..tostring(arg1)) end
-  elseif event=="QUEST_COMPLETE" or event=="LOOT_OPENED" then
+  elseif event=="QUEST_COMPLETE" then
    CheckQuestRewards()
   elseif event=="QUEST_LOOT_RECEIVED" then
    local id=type(arg1)=="number" and arg1 or nil
-   if not id and type(arg2)=="string" then id=tonumber(arg2:match("item:(%d+)")) end
+   for _,value in ipairs({arg1,arg2,arg3}) do
+    if not id and type(value)=="string" then id=tonumber(value:match("item:(%d+)")) end
+   end
    if id then Notify(id,"quest","quest-loot:"..id) end
   end
  end)
