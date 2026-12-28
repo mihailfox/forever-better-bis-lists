@@ -1,271 +1,293 @@
--- Forever BiS Lists: the ranked gear lists of the Wowhead guides, in a window and in item tooltips.
--- A list keeps the guide's order, so "BiS 1" is the guide's first pick for the slot, "BiS 2" the next.
+-- Forever BiS Lists: ranked gear lists, item tooltips and configurable item alerts.
 local ADDON, ns = ...
-
-ns.QUALITY = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
--- What can be had at each point of the game. A row the data marks with a phase is raid loot;
--- the pre-raid list leaves it out. A row marked upto = 0 belongs to a guide's separate pre-raid
--- list and is left out from Phase 1 on.
-ns.PHASES = { { id = 0, name = "Pre-raid" }, { id = 1, name = "Phase 1" } }
-
-local POS = { "ffd100", "c8ccd6", "d28b4c" } -- gold, silver, bronze
-
-function ns.PosColor(pos)
-	return POS[pos] or "7f7f86"
+ns.ADDON = ADDON
+ns.QUALITY = { [0]="9d9d9d","ffffff","1eff00","0070dd","a335ee","ff8000" }
+ns.PHASES = { {id=0,name="Pre-raid"},{id=1,name="Phase 1"} }
+ns.CLASS_ORDER = {"WARRIOR","PALADIN","HUNTER","ROGUE","PRIEST","SHAMAN","MAGE","WARLOCK","DRUID"}
+ns.CLASS_NAMES = {WARRIOR="Warrior",PALADIN="Paladin",HUNTER="Hunter",ROGUE="Rogue",PRIEST="Priest",SHAMAN="Shaman",MAGE="Mage",WARLOCK="Warlock",DRUID="Druid"}
+local POS={"ffd100","c8ccd6","d28b4c"}
+local function Plain(v) return not (issecretvalue and issecretvalue(v)) end
+function ns.PosColor(pos) return POS[pos] or "7f7f86" end
+local function SourceFor(row,i,side)
+ if #row.src==#row.items and #row.items>1 then return row.src[i][1] end
+ local parts={}
+ for _,line in ipairs(row.src) do if not line[2] or line[2]==side then parts[#parts+1]=line[1] end end
+ if #parts==0 then for _,line in ipairs(row.src) do parts[#parts+1]=line[1] end end
+ return table.concat(parts," / ")
 end
 
--- In combat the game hands some values to addons as "secret": they can't be compared or used as keys.
-local function Plain(v)
-	return not (issecretvalue and issecretvalue(v))
-end
-
--- where an item comes from: its own line when the guide gives one per item, else every line
--- that is not for the other faction
-local function SourceFor(row, i, side)
-	if #row.src == #row.items and #row.items > 1 then
-		return row.src[i][1]
-	end
-	local parts = {}
-	for _, line in ipairs(row.src) do
-		if not line[2] or line[2] == side then
-			parts[#parts + 1] = line[1]
-		end
-	end
-	if #parts == 0 then
-		for _, line in ipairs(row.src) do
-			parts[#parts + 1] = line[1]
-		end
-	end
-	return table.concat(parts, " / ")
-end
-
--- Turns the guide rows into one list per slot for the player's class, side and the chosen phase,
--- and indexes every item. A row whose items all belong to the other faction takes no place.
+-- Preserve all classes in the generated dataset. The main window still builds only
+-- this character's class; alert subscriptions use the untouched cross-class source data.
 function ns.Build()
-	local side = UnitFactionGroup("player") == "Alliance" and "A" or "H"
-	local _, class = UnitClass("player")
-	local phase = ns.db.phase or 0
-	local specs, index = {}, {}
-	for _, spec in ipairs(ns.data.specs) do
-		if spec.class == class then
-			specs[#specs + 1] = spec
-			spec.raidRows = 0
-			for _, slot in ipairs(spec.slots) do
-				-- A guide with a raid list and a pre-raid list for the slot names some items in both:
-				-- one the raid list has placed is not repeated by the pre-raid list under it.
-				local list, pos, raided = {}, 0, {}
-				for _, row in ipairs(slot.rows) do
-					if row.phase then
-						spec.raidRows = spec.raidRows + 1
-					end
-					-- upto: the last phase that shows the row (a guide's own pre-raid list, ranked on its own)
-					if (row.phase or 0) <= phase and phase <= (row.upto or phase) then
-						local placed = false
-						for i, item in ipairs(row.items) do
-							if (not item[2] or item[2] == side) and not (raided[item[1]] and not row.phase) then
-								if row.phase then
-									raided[item[1]] = true
-								end
-								if not placed then
-									pos = pos + 1
-									placed = true
-								end
-								local entry = {
-									id = item[1], pos = pos, rank = row.rank, note = item[3],
-									src = SourceFor(row, i, side), spec = spec, slot = slot,
-								}
-								list[#list + 1] = entry
-								local known = index[item[1]]
-								if not known then
-									known = {}
-									index[item[1]] = known
-								end
-								known[#known + 1] = entry
-							end
-						end
-					end
-				end
-				slot.list = list
-			end
-		end
-	end
-	ns.class = class
-	ns.specs = specs
-	ns.index = index
+ local side=UnitFactionGroup("player")=="Alliance" and "A" or "H"
+ local _,class=UnitClass("player")
+ local phase=ns.db.phase or 0
+ local specs,index={},{}
+ for _,spec in ipairs(ns.data.specs) do
+  if spec.class==class then
+   specs[#specs+1]=spec; spec.raidRows=0
+   for _,slot in ipairs(spec.slots) do
+    local list,pos,raided={},0,{}
+    for _,row in ipairs(slot.rows) do
+     if row.phase then spec.raidRows=spec.raidRows+1 end
+     if (row.phase or 0)<=phase and phase<=(row.upto or phase) then
+      local placed=false
+      for i,item in ipairs(row.items) do
+       if (not item[2] or item[2]==side) and not (raided[item[1]] and not row.phase) then
+        if row.phase then raided[item[1]]=true end
+        if not placed then pos=pos+1; placed=true end
+        local entry={id=item[1],pos=pos,rank=row.rank,note=item[3],src=SourceFor(row,i,side),spec=spec,slot=slot}
+        list[#list+1]=entry
+        local known=index[item[1]] or {}; index[item[1]]=known; known[#known+1]=entry
+       end
+      end
+     end
+    end
+    slot.list=list
+   end
+  end
+ end
+ ns.class,ns.specs,ns.index=class,specs,index
 end
-
--- Keeps only the lists of the player's own class in memory; the other classes' data is dropped.
-local function DropOtherClasses()
-	local _, class = UnitClass("player")
-	local own, used = {}, {}
-	for _, spec in ipairs(ns.data.specs) do
-		if spec.class == class then
-			own[#own + 1] = spec
-			for _, slot in ipairs(spec.slots) do
-				for _, row in ipairs(slot.rows) do
-					for _, item in ipairs(row.items) do
-						used[item[1]] = true
-					end
-				end
-			end
-		end
-	end
-	local items = {}
-	for id, item in pairs(ns.data.items) do
-		if used[id] then
-			items[id] = item
-		end
-	end
-	local turnins = {}
-	for id, gives in pairs(ns.data.turnins) do
-		for _, give in ipairs(gives) do
-			if used[give] then
-				turnins[id] = gives
-				break
-			end
-		end
-	end
-	ns.data.specs = own
-	ns.data.items = items
-	ns.data.turnins = turnins
-	collectgarbage("collect")
-end
-
 function ns.SpecByKey(key)
-	for _, spec in ipairs(ns.specs) do
-		if spec.key == key then
-			return spec
-		end
-	end
-	return ns.specs[1]
+ for _,spec in ipairs(ns.specs or {}) do if spec.key==key then return spec end end
+ return ns.specs and ns.specs[1]
 end
-
 function ns.PhaseName()
-	for _, p in ipairs(ns.PHASES) do
-		if p.id == (ns.db.phase or 0) then
-			return p.name
-		end
-	end
-	return ns.PHASES[1].name
+ for _,p in ipairs(ns.PHASES) do if p.id==(ns.db.phase or 0) then return p.name end end
+ return ns.PHASES[1].name
 end
-
 function ns.SetPhase(id)
-	ns.db.phase = id
-	ns.Build()
-	if ns.Refresh then
-		ns.Refresh()
-	end
+ ns.db.phase=id; ns.Build()
+ if ns.Refresh then ns.Refresh() end
 end
 
--- Item tooltips -----------------------------------------------------------
-
--- One line of a listed item. On a token the end of the line is the name of the item it gives,
--- in place of the guide's rank.
-local function AddEntry(tooltip, e, name)
-	local tail = name
-	if not tail then
-		tail = e.rank
-		if e.note and e.note ~= "" then
-			tail = tail .. ", " .. e.note
-		end
-	end
-	-- always shown: the first three places and everything the guide itself calls BiS
-	-- (several trinkets can share that label), so none of them gets sold by mistake
-	if e.pos <= 3 or e.rank:lower():find("bis", 1, true) then
-		tooltip:AddLine(("|cff%sBiS %d|r  |cffffffff%s %s|r  |cff9a9aa2%s|r"):format(ns.PosColor(e.pos), e.pos, e.spec.name, e.slot.label, tail))
-	elseif ns.db and ns.db.tooltipAll then
-		tooltip:AddLine(("|cff7f7f86BiS %d  %s %s  %s|r"):format(e.pos, e.spec.name, e.slot.label, tail))
-	end
+function ns.BuildAlertIndex()
+ local index,filter={},ns.db.alerts or {}
+ local selectedClasses,selectedSpecs=filter.classes or {},filter.specs or {}
+ local side=UnitFactionGroup("player")=="Alliance" and "A" or "H"
+ for _,spec in ipairs(ns.data.specs) do
+  local selected=false
+  if filter.selectionMode=="custom" then
+   selected=selectedClasses[spec.class]==true or selectedSpecs[spec.key]==true
+  else
+   selected=spec.class==ns.class
+  end
+  if selected then
+   for _,slot in ipairs(spec.slots) do
+    for _,row in ipairs(slot.rows) do
+     for _,item in ipairs(row.items) do
+      if not item[2] or item[2]==side then
+       local list=index[item[1]] or {}; index[item[1]]=list
+       list[#list+1]={spec=spec,slot=slot,rank=row.rank,class=spec.class}
+      end
+     end
+    end
+   end
+  end
+ end
+ -- Add turn-in/source items that convert into a selected BiS item.
+ for tokenID,gives in pairs(ns.data.turnins or {}) do
+  for _,resultID in ipairs(gives) do
+   for _,entry in ipairs(index[resultID] or {}) do
+    local list=index[tokenID] or {}; index[tokenID]=list
+    list[#list+1]={spec=entry.spec,slot=entry.slot,rank=entry.rank,class=entry.class,
+     resultID=resultID,resultName=ns.data.items[resultID] and ns.data.items[resultID].n}
+   end
+  end
+ end
+ ns.alertIndex=index
 end
 
-local function AddLines(tooltip, data)
-	if not ns.index or not data or not tooltip or not tooltip.AddLine then
-		return
-	end
-	local id = data.id
-	if not Plain(id) or type(id) ~= "number" then
-		return
-	end
-	for _, e in ipairs(ns.index[id] or {}) do
-		AddEntry(tooltip, e)
-	end
-	-- a tier token, a quest item (Head of Onyxia) or a piece to upgrade: what it gives this class
-	for _, give in ipairs(ns.data.turnins[id] or {}) do
-		for _, e in ipairs(ns.index[give] or {}) do
-			AddEntry(tooltip, e, ns.data.items[give].n)
-		end
-	end
+local function TooltipColor()
+ local hex=ns.db and ns.db.tooltipColor or "ff3333"
+ if not hex:match("^%x%x%x%x%x%x$") then hex="ff3333" end
+ return hex
 end
-
+local function AddEntry(tooltip,e,name)
+ local tail=name or e.rank
+ if not name and e.note and e.note~="" then tail=tail..", "..e.note end
+ local text
+ if e.pos and (e.pos<=3 or e.rank:lower():find("bis",1,true)) then
+  text=("BiS %d  %s %s  %s"):format(e.pos,e.spec.name,e.slot.label,tail)
+ elseif ns.db and ns.db.tooltipAll then
+  text=("BiS %s  %s %s  %s"):format(tostring(e.pos or ""),e.spec.name,e.slot.label,tail)
+ end
+ if text then
+  local color=TooltipColor()
+  tooltip:AddLine(("|cff%s|A:common-icon-checkmark:0:0|a %s|r"):format(color,text))
+  local line=tooltip.GetLine and tooltip:GetLine(tooltip:NumLines())
+  if line and line.SetFont then
+   local face,size=line:GetFont()
+   if face then line:SetFont(face,size,"OUTLINE") end
+  end
+ end
+end
+local function AddLines(tooltip,data)
+ if not ns.index or not data or not tooltip or not tooltip.AddLine then return end
+ local id=data.id
+ if not Plain(id) or type(id)~="number" then return end
+ for _,e in ipairs(ns.index[id] or {}) do AddEntry(tooltip,e) end
+ for _,give in ipairs(ns.data.turnins[id] or {}) do
+  for _,e in ipairs(ns.index[give] or {}) do
+   local copy={id=e.id,pos=e.pos,rank=e.rank,note=e.note,spec=e.spec,slot=e.slot}
+   AddEntry(tooltip,copy,ns.data.items[give] and ns.data.items[give].n)
+  end
+ end
+end
 local function HookTooltips()
-	if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
-			local ok, err = pcall(AddLines, tooltip, data)
-			if not ok and ns.db and ns.db.debug then
-				print("|cffffd100BiS Lists|r tooltip:", err)
-			end
-		end)
-	end
+ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(tooltip,data)
+   local ok,err=pcall(AddLines,tooltip,data)
+   if not ok and ns.db and ns.db.debug then print("|cffffd100BiS Lists|r tooltip:",err) end
+  end)
+ end
 end
 
--- Start-up ----------------------------------------------------------------
+-- Notification engine: observe Blizzard roll/quest APIs only. No native loot frame is
+-- moved, replaced, or hooked, so layout addons such as ForeverLootRollMover remain in control.
+local function AlertMatches(id)
+ local rows=ns.alertIndex and ns.alertIndex[id]
+ if not rows or #rows==0 then return end
+ local name=(ns.data.items[id] and ns.data.items[id].n) or ("Item "..id)
+ local matches,seen={},{}
+ for _,e in ipairs(rows) do
+  local label=(ns.CLASS_NAMES[e.class] or e.class).." "..e.spec.name.." - "..e.slot.label
+  if e.resultName then label=label.." (upgrades to "..e.resultName..")" end
+  if not seen[label] then seen[label]=true; matches[#matches+1]=label end
+ end
+ return name,matches
+end
+local recent={}
+local function Notify(id,source,key)
+ local a=ns.db and ns.db.alerts
+ if not a or not a.enabled or type(id)~="number" or not Plain(id) then return end
+ if source=="drop" and not a.drops then return end
+ if source=="quest" and not a.questRewards then return end
+ local name,matches=AlertMatches(id)
+ if not name then return end
+ local now=GetTime and GetTime() or 0
+ key=tostring(key or (source..":"..id))
+ if recent[key] and now-recent[key]<8 then return end
+ recent[key]=now
+ for k,t in pairs(recent) do if now-t>60 then recent[k]=nil end end
+ if a.visual and ns.ShowItemAlert then ns.ShowItemAlert(id,name,matches,source) end
+ if a.audio and ns.PlayAlertSound then ns.PlayAlertSound() end
+end
+local function GetRollItemID(rollID)
+ if type(GetLootRollItemLink)=="function" then
+  local link=GetLootRollItemLink(rollID)
+  if type(link)=="string" then return tonumber(link:match("item:(%d+)")) end
+ end
+ if type(GetLootRollItemInfo)=="function" then
+  local values={GetLootRollItemInfo(rollID)}
+  for _,v in ipairs(values) do
+   if type(v)=="string" then
+    local id=tonumber(v:match("item:(%d+)"))
+    if id then return id end
+   end
+  end
+ end
+end
+local function IDFromQuestInfo(info)
+ if type(info)~="table" then return end
+ if type(info.itemID)=="number" then return info.itemID end
+ if type(info.hyperlink)=="string" then return tonumber(info.hyperlink:match("item:(%d+)")) end
+ if type(info.link)=="string" then return tonumber(info.link:match("item:(%d+)")) end
+end
+local function CheckQuestRewards()
+ local a=ns.db and ns.db.alerts
+ if not a or not a.questRewards then return end
+ local questID=type(GetQuestID)=="function" and GetQuestID() or 0
+ local choices=type(GetNumQuestChoices)=="function" and GetNumQuestChoices() or 0
+ for i=1,choices do
+  local id
+  if C_QuestInfo and C_QuestInfo.GetQuestChoiceInfo then
+   local ok,info=pcall(C_QuestInfo.GetQuestChoiceInfo,i); if ok then id=IDFromQuestInfo(info) end
+  end
+  if not id and type(GetQuestItemLink)=="function" then
+   local link=GetQuestItemLink("choice",i); if type(link)=="string" then id=tonumber(link:match("item:(%d+)")) end
+  end
+  if id then Notify(id,"quest","quest:"..questID..":choice:"..i) end
+ end
+ local rewards=type(GetNumQuestRewards)=="function" and GetNumQuestRewards() or 0
+ for i=1,rewards do
+  local id
+  if type(GetQuestItemLink)=="function" then
+   local link=GetQuestItemLink("reward",i); if type(link)=="string" then id=tonumber(link:match("item:(%d+)")) end
+  end
+  if not id and C_QuestInfo and C_QuestInfo.GetQuestRewardInfo then
+   local ok,info=pcall(C_QuestInfo.GetQuestRewardInfo,i); if ok then id=IDFromQuestInfo(info) end
+  end
+  if id then Notify(id,"quest","quest:"..questID..":reward:"..i) end
+ end
+end
+local function RegisterAlertEvents()
+ local f=CreateFrame("Frame")
+ for _,event in ipairs({"START_LOOT_ROLL","QUEST_COMPLETE","QUEST_LOOT_RECEIVED","LOOT_OPENED"}) do f:RegisterEvent(event) end
+ f:SetScript("OnEvent",function(_,event,arg1)
+  if event=="START_LOOT_ROLL" then
+   local id=GetRollItemID(arg1); if id then Notify(id,"drop","roll:"..tostring(arg1)) end
+  elseif event=="QUEST_COMPLETE" or event=="LOOT_OPENED" then
+   CheckQuestRewards()
+  elseif event=="QUEST_LOOT_RECEIVED" then
+   local id=type(arg1)=="number" and arg1 or nil
+   if not id and type(arg2)=="string" then id=tonumber(arg2:match("item:(%d+)")) end
+   if id then Notify(id,"quest","quest-loot:"..id) end
+  end
+ end)
+end
 
-local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function()
-	ForeverBisListsDB = ForeverBisListsDB or {}
-	local db = ForeverBisListsDB
-	ns.db = db
-	if db.tooltipAll == nil then
-		db.tooltipAll = false
-	end
-	if type(db.spec) ~= "table" then
-		db.spec = {} -- class -> the tab last open
-	end
-	if type(db.slot) ~= "table" then
-		db.slot = {} -- spec -> the slot last open
-	end
-	local known = false
-	for _, p in ipairs(ns.PHASES) do
-		known = known or p.id == db.phase
-	end
-	if not known then
-		db.phase = 0
-	end
-	DropOtherClasses()
-	ns.Build()
-	HookTooltips()
+local function InitDB(db)
+ db.alerts=type(db.alerts)=="table" and db.alerts or {}
+ local a=db.alerts
+ if a.enabled==nil then a.enabled=false end
+ if a.drops==nil then a.drops=true end
+ if a.questRewards==nil then a.questRewards=true end
+ if a.visual==nil then a.visual=true end
+ if a.audio==nil then a.audio=true end
+ if a.sound==nil then a.sound="RAID_WARNING" end
+ if a.selectionMode==nil then a.selectionMode="own" end
+ if type(a.classes)~="table" then a.classes={} end
+ if type(a.specs)~="table" then a.specs={} end
+ if db.tooltipColor==nil then db.tooltipColor="ff3333" end
+ db.minimap=type(db.minimap)=="table" and db.minimap or {}
+ if db.minimap.hide==nil then db.minimap.hide=false end
+ if db.minimap.angle==nil then db.minimap.angle=220 end
+end
+local init=CreateFrame("Frame")
+init:RegisterEvent("PLAYER_LOGIN")
+init:SetScript("OnEvent",function()
+ ForeverBisListsDB=ForeverBisListsDB or {}
+ local db=ForeverBisListsDB; ns.db=db; InitDB(db)
+ if type(db.spec)~="table" then db.spec={} end
+ if type(db.slot)~="table" then db.slot={} end
+ local phaseKnown=false; for _,p in ipairs(ns.PHASES) do if p.id==db.phase then phaseKnown=true end end
+ if not phaseKnown then db.phase=0 end
+ ns.Build(); ns.BuildAlertIndex(); HookTooltips(); RegisterAlertEvents()
+ if ns.InitOptions then ns.InitOptions() end
+ if ns.InitMinimap then ns.InitMinimap() end
 end)
-
--- /fbis first: Forever Leveling BiS also takes /bis, and then /bis may open either addon.
-SLASH_FOREVERBISLISTS1 = "/fbis"
-SLASH_FOREVERBISLISTS2 = "/bis"
-SLASH_FOREVERBISLISTS3 = "/bislists"
-SlashCmdList["FOREVERBISLISTS"] = function(msg)
-	if not ns.db then
-		return
-	end
-	msg = (msg or ""):lower():match("^%s*(.-)%s*$")
-	if msg == "all" or msg == "top" then
-		ns.db.tooltipAll = (msg == "all")
-		print("|cffffd100BiS Lists|r: tooltips show " .. (ns.db.tooltipAll and "every listed item." or "the first three places and BiS items."))
-		if ns.Refresh then
-			ns.Refresh()
-		end
-		return
-	end
-	local show = false
-	if msg ~= "" then
-		-- "/fbis prot" opens that tab
-		for _, spec in ipairs(ns.specs) do
-			if spec.name:lower():find(msg, 1, true) == 1 then
-				ns.db.spec[ns.class] = spec.key
-				show = true
-				break
-			end
-		end
-	end
-	if ns.Toggle then
-		ns.Toggle(show)
-	end
+SLASH_FOREVERBISLISTS1="/fbis"
+SLASH_FOREVERBISLISTS2="/bis"
+SLASH_FOREVERBISLISTS3="/bislists"
+SlashCmdList["FOREVERBISLISTS"]=function(msg)
+ if not ns.db then return end
+ msg=(msg or ""):lower():match("^%s*(.-)%s*$")
+ if msg=="all" or msg=="top" then
+  ns.db.tooltipAll=(msg=="all")
+  print("|cffffd100BiS Lists|r: tooltips show "..(ns.db.tooltipAll and "every listed item." or "the first three places and BiS items."))
+  return
+ end
+ if msg=="options" or msg=="config" then
+  if ns.optionsCategoryID then Settings.OpenToCategory(ns.optionsCategoryID) end
+  return
+ end
+ local show=false
+ if msg~="" then
+  for _,spec in ipairs(ns.specs or {}) do
+   if spec.name:lower():find(msg,1,true)==1 then ns.db.spec[ns.class]=spec.key; show=true; break end
+  end
+ end
+ if ns.Toggle then ns.Toggle(show) end
 end
