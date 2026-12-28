@@ -251,6 +251,8 @@ local function InitDB(db)
  if type(a.classes)~="table" then a.classes={} end
  if type(a.specs)~="table" then a.specs={} end
  if db.tooltipColor==nil then db.tooltipColor="ff3333" end
+ if type(db.spec)~="table" then db.spec={} end
+ if type(db.slot)~="table" then db.slot={} end
  db.minimap=type(db.minimap)=="table" and db.minimap or {}
  if db.minimap.hide==nil then db.minimap.hide=false end
  if db.minimap.angle==nil then db.minimap.angle=220 end
