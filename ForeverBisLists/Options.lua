@@ -262,7 +262,7 @@ local function BuildNotificationCard(parent, top)
         "ITEM NOTIFICATIONS",
         "Choose when BiS alerts are triggered and how they are presented.",
         top,
-        232
+        282
     )
 
     local enabled = Check(card, "Enable Notifications", a.enabled, function(value)
@@ -299,7 +299,8 @@ local function BuildNotificationCard(parent, top)
     end)
     testVisual:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -159)
 
-    Label(card, "Alert sound:", "GameFontHighlightSmall"):SetPoint("LEFT", card, "LEFT", 18, -198)
+    local soundLabel = Label(card, "Alert sound:", "GameFontHighlightSmall")
+    soundLabel:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -194)
 
     local sound
     local function RefreshSound()
@@ -312,7 +313,7 @@ local function BuildNotificationCard(parent, top)
         sound:SetText(SOUNDS[1].label)
     end
 
-    sound = Button(card, "", 170, function()
+    sound = Button(card, "", 190, function()
         local index = 1
         for i, entry in ipairs(SOUNDS) do
             if entry.key == a.sound then
@@ -324,13 +325,13 @@ local function BuildNotificationCard(parent, top)
         a.sound = SOUNDS[index].key
         RefreshSound()
     end)
-    sound:SetPoint("LEFT", card, "LEFT", 105, -198)
+    sound:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -218)
     RefreshSound()
 
     local testSound = Button(card, "Test Sound", 112, function()
         ns.PlayAlertSound(true)
     end)
-    testSound:SetPoint("LEFT", sound, "RIGHT", 10, 0)
+    testSound:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -250)
 
     return card
 end
