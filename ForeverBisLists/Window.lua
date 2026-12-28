@@ -321,13 +321,33 @@ local SLOT_INFO_NAMES = {
 }
 
 local function SlotPlaceholderTexture(slot)
-	local slotName = SLOT_INFO_NAMES[slot.inv[1]]
-	if slotName and type(GetInventorySlotInfo) == "function" then
-		local ok, _, texture = pcall(GetInventorySlotInfo, slotName)
-		if ok and type(texture) == "string" and texture ~= "" then
+	local inventorySlot = slot.inv[1]
+	local paperDollInfo = C_PaperDollInfo
+
+	-- Forever provides the native empty-slot texture directly from the inventory slot ID.
+	if paperDollInfo and type(paperDollInfo.GetInventorySlotInfoForInvSlot) == "function" then
+		local ok, _, texture = pcall(paperDollInfo.GetInventorySlotInfoForInvSlot, inventorySlot)
+		if ok and texture then
 			return texture
 		end
 	end
+
+	-- Compatibility fallback for clients that expose only the slot-name lookup.
+	local slotName = SLOT_INFO_NAMES[inventorySlot]
+	if slotName then
+		if paperDollInfo and type(paperDollInfo.GetInventorySlotInfo) == "function" then
+			local ok, _, texture = pcall(paperDollInfo.GetInventorySlotInfo, slotName)
+			if ok and texture then
+				return texture
+			end
+		elseif type(GetInventorySlotInfo) == "function" then
+			local ok, _, texture = pcall(GetInventorySlotInfo, slotName)
+			if ok and texture then
+				return texture
+			end
+		end
+	end
+
 	return "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
