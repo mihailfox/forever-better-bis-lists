@@ -299,8 +299,28 @@ local function BuildNotificationCard(parent, top)
     end)
     testVisual:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -159)
 
-    local soundLabel = Label(card, "Alert sound:", "GameFontHighlightSmall")
-    soundLabel:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -194)
+    local soundPanel = CreateFrame("Frame", nil, card, "BackdropTemplate")
+    soundPanel:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -188)
+    soundPanel:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -14, 8)
+    soundPanel:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = false,
+        edgeSize = 10,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    soundPanel:SetBackdropColor(0.012, 0.020, 0.032, 0.96)
+    soundPanel:SetBackdropBorderColor(0.18, 0.29, 0.40, 0.80)
+
+    local soundAccent = soundPanel:CreateTexture(nil, "ARTWORK")
+    soundAccent:SetTexture("Interface\\Buttons\\WHITE8X8")
+    soundAccent:SetVertexColor(BLUE[1], BLUE[2], BLUE[3], 0.9)
+    soundAccent:SetSize(2, 18)
+    soundAccent:SetPoint("TOPLEFT", soundPanel, "TOPLEFT", 10, -8)
+
+    local soundLabel = Label(soundPanel, "ALERT SOUND", "GameFontNormalSmall")
+    soundLabel:SetPoint("LEFT", soundAccent, "RIGHT", 7, 0)
+    soundLabel:SetTextColor(0.55, 0.78, 1)
 
     local sound
     local function RefreshSound()
@@ -313,7 +333,7 @@ local function BuildNotificationCard(parent, top)
         sound:SetText(SOUNDS[1].label)
     end
 
-    sound = Button(card, "", 190, function()
+    sound = Button(soundPanel, "", 190, function()
         local index = 1
         for i, entry in ipairs(SOUNDS) do
             if entry.key == a.sound then
@@ -325,13 +345,13 @@ local function BuildNotificationCard(parent, top)
         a.sound = SOUNDS[index].key
         RefreshSound()
     end)
-    sound:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -218)
+    sound:SetPoint("TOPLEFT", soundPanel, "TOPLEFT", 14, -30)
     RefreshSound()
 
-    local testSound = Button(card, "Test Sound", 112, function()
+    local testSound = Button(soundPanel, "Test Sound", 112, function()
         ns.PlayAlertSound(true)
     end)
-    testSound:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -250)
+    testSound:SetPoint("TOPLEFT", soundPanel, "TOPLEFT", 218, -30)
 
     return card
 end
