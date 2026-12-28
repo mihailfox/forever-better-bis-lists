@@ -153,7 +153,11 @@ local function SetColorButtonState(button, selected)
     end
 
     for _, edge in ipairs(button.selectionEdges) do
-        edge:SetShown(selected)
+        if selected then
+            edge:Show()
+        else
+            edge:Hide()
+        end
     end
 end
 
