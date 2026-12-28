@@ -1,0 +1,91 @@
+name: Publish Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing version tag to publish"
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: bis-release-${{ inputs.release_tag || github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+      - name: Validate and package
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+          find ForeverBisLists -type f -name '*.lua' -print0 | while IFS= read -r -d '' file; do luac5.1 -p "$file"; done
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("ForeverBisLists.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+              for path in Path("ForeverBisLists").rglob("*"):
+                  if path.is_file():
+                      archive.write(path, path.as_posix())
+          PY
+      - name: Read and validate tag version
+        id: meta
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then tag="${REQUESTED_TAG}"; else tag="${GITHUB_REF_NAME}"; fi
+          [[ "${tag}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "Invalid release tag"; exit 1; }
+          tag_version="${BASH_REMATCH[1]}"
+          toc_version="$(sed -nE 's/^## Version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' ForeverBisLists/ForeverBisLists.toc)"
+          [[ "${tag_version}" == "${toc_version}" ]] || { echo "Tag and TOC version differ"; exit 1; }
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "version=${tag_version}" >> "${GITHUB_OUTPUT}"
+      - name: Generate release notes
+        run: |
+          if previous="$(git describe --tags --abbrev=0 "${{ steps.meta.outputs.tag }}^" 2>/dev/null)"; then
+            git log --no-merges --format='- %s (%h)' "${previous}..${{ steps.meta.outputs.tag }}" > changelog.md
+          else
+            git log --no-merges -n 20 --format='- %s (%h)' "${{ steps.meta.outputs.tag }}" > changelog.md
+          fi
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release edit "${RELEASE_TAG}" --title "Forever BiS Lists ${RELEASE_TAG}" --notes-file changelog.md
+            gh release upload "${RELEASE_TAG}" ForeverBisLists.zip --clobber
+          else
+            gh release create "${RELEASE_TAG}" ForeverBisLists.zip --title "Forever BiS Lists ${RELEASE_TAG}" --notes-file changelog.md
+          fi
+      - name: Upload to CurseForge when configured
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_PROJECT_ID: ${{ secrets.CF_PROJECT_ID }}
+          CF_GAME_VERSION: ${{ vars.CF_GAME_VERSION }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CF_API_TOKEN}" && -z "${CF_PROJECT_ID}" ]]; then
+            echo "CurseForge upload skipped; CF_API_TOKEN and CF_PROJECT_ID are not configured."
+            exit 0
+          fi
+          [[ -n "${CF_API_TOKEN}" && "${CF_PROJECT_ID}" =~ ^[0-9]+$ && -n "${CF_GAME_VERSION}" ]] || {
+            echo "::error::Configure CF_API_TOKEN, numeric CF_PROJECT_ID and CF_GAME_VERSION together."; exit 1;
+          }
+          metadata="$(jq -n --arg name "Forever BiS Lists ${RELEASE_TAG}" --arg version "${CF_GAME_VERSION}" --arg notes "$(cat changelog.md)" '{displayName:$name, gameVersionNames:[$version], releaseType:"release", changelog:$notes, changelogType:"markdown"}')"
+          response="$(curl --fail-with-body --silent --show-error -X POST -H "X-Api-Token: ${CF_API_TOKEN}" -F "metadata=${metadata}" -F "file=@ForeverBisLists.zip;type=application/zip" "https://wow.curseforge.com/api/projects/${CF_PROJECT_ID}/upload-file")"
+          echo "CurseForge upload: $(printf '%s' "${response}" | jq -r '.id // "unknown"')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ForeverBisLists-${{ steps.meta.outputs.version }}
+          path: ForeverBisLists.zip
