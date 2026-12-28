@@ -310,11 +310,18 @@ local function InitDB(db)
  if type(db.spec)~="table" then db.spec={} end
  local _,playerClass=UnitClass("player")
  ns.playerClass=playerClass
+ local needsDefaultSelection=db.viewClass==nil
  local validViewClass=false
  for _,classKey in ipairs(ns.CLASS_ORDER) do
   if db.viewClass==classKey then validViewClass=true; break end
  end
- if not validViewClass then db.viewClass=playerClass end
+ if not validViewClass then
+  db.viewClass=playerClass
+  needsDefaultSelection=true
+ end
+ if needsDefaultSelection then
+  db.spec[playerClass]=ns.DefaultPlayerSpecKey(playerClass) or db.spec[playerClass]
+ end
  if not db.spec[playerClass] then db.spec[playerClass]=ns.DefaultPlayerSpecKey(playerClass) end
  if type(db.slot)~="table" then db.slot={} end
  db.minimap=type(db.minimap)=="table" and db.minimap or {}
