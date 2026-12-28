@@ -124,14 +124,36 @@ local function SetCardHeight(card, height)
 end
 
 local function SetColorButtonState(button, selected)
-    if selected then
-        button:SetBackdrop({
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 12,
-        })
-        button:SetBackdropBorderColor(BLUE[1], BLUE[2], BLUE[3], 1)
-    elseif button.SetBackdrop then
-        button:SetBackdrop(nil)
+    if not button.selectionEdges then
+        local edges = {}
+        for index = 1, 4 do
+            local edge = button:CreateTexture(nil, "OVERLAY")
+            edge:SetTexture("Interface\\Buttons\\WHITE8X8")
+            edge:SetVertexColor(BLUE[1], BLUE[2], BLUE[3], 1)
+            edges[index] = edge
+        end
+
+        edges[1]:SetPoint("TOPLEFT", button, "TOPLEFT", -2, 2)
+        edges[1]:SetPoint("TOPRIGHT", button, "TOPRIGHT", 2, 2)
+        edges[1]:SetHeight(2)
+
+        edges[2]:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", -2, -2)
+        edges[2]:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
+        edges[2]:SetHeight(2)
+
+        edges[3]:SetPoint("TOPLEFT", button, "TOPLEFT", -2, 2)
+        edges[3]:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", -2, -2)
+        edges[3]:SetWidth(2)
+
+        edges[4]:SetPoint("TOPRIGHT", button, "TOPRIGHT", 2, 2)
+        edges[4]:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
+        edges[4]:SetWidth(2)
+
+        button.selectionEdges = edges
+    end
+
+    for _, edge in ipairs(button.selectionEdges) do
+        edge:SetShown(selected)
     end
 end
 
@@ -191,7 +213,7 @@ local function BuildColorCard(parent, top)
             RefreshColorButtons(buttons)
         end)
         button:SetPoint("TOPLEFT", card, "TOPLEFT", x, -67)
-        button:SetTextColor(color.r, color.g, color.b)
+        button.Text:SetTextColor(color.r, color.g, color.b)
         buttons[#buttons + 1] = { key = color.key, button = button }
         x = x + 84
     end
