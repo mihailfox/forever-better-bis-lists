@@ -19,10 +19,10 @@ local SOUNDS = {
     { key = "PVP_FLAG_CAPTURED_HORDE", label = "Flag Captured" },
 }
 
-local BLUE = { 0.20, 0.62, 0.92 }
-local PANEL_BG = { 0.025, 0.035, 0.055, 0.92 }
-local PANEL_BORDER = { 0.24, 0.34, 0.46, 0.85 }
-local MUTED_BORDER = { 0.24, 0.34, 0.46, 0.55 }
+local BLUE = { 0.78, 0.58, 0.24 } -- warm Blizzard-style gold accent
+local PANEL_BG = { 0.035, 0.024, 0.014, 0.96 }
+local PANEL_BORDER = { 0.42, 0.30, 0.14, 0.90 }
+local MUTED_BORDER = { 0.34, 0.24, 0.12, 0.70 }
 
 local function Label(parent, text, template)
     local fontString = parent:CreateFontString(nil, "ARTWORK", template or "GameFontHighlight")
@@ -99,7 +99,7 @@ local function CreateCard(parent, titleText, descriptionText, topOffset, height)
 
     local heading = Label(card, titleText, "GameFontNormal")
     heading:SetPoint("LEFT", accent, "RIGHT", 8, 0)
-    heading:SetTextColor(0.55, 0.78, 1)
+    heading:SetTextColor(1, 0.82, 0.42)
 
     if descriptionText and descriptionText ~= "" then
         local description = Label(card, descriptionText, "GameFontHighlightSmall")
@@ -430,8 +430,8 @@ local function BuildTargetCard(parent, top)
             edgeSize = 10,
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
-        tile:SetBackdropColor(0.018, 0.026, 0.041, 0.96)
-        tile:SetBackdropBorderColor(0.18, 0.29, 0.40, 0.82)
+        tile:SetBackdropColor(0.028, 0.019, 0.010, 0.98)
+        tile:SetBackdropBorderColor(0.38, 0.27, 0.12, 0.88)
 
         local accent = tile:CreateTexture(nil, "ARTWORK")
         accent:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -584,8 +584,8 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
             edgeSize = 14,
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
-        frame:SetBackdropColor(0.018, 0.025, 0.039, 0.98)
-        frame:SetBackdropBorderColor(0.34, 0.43, 0.56, 0.95)
+        frame:SetBackdropColor(0.028, 0.019, 0.010, 0.98)
+        frame:SetBackdropBorderColor(0.48, 0.35, 0.16, 0.95)
 
         local topAccent = frame:CreateTexture(nil, "ARTWORK")
         topAccent:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -596,7 +596,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
 
         local header = frame:CreateTexture(nil, "BACKGROUND")
         header:SetTexture("Interface\\Buttons\\WHITE8X8")
-        header:SetVertexColor(0.12, 0.17, 0.24, 0.9)
+        header:SetVertexColor(0.13, 0.085, 0.035, 0.95)
         header:SetPoint("TOPLEFT", frame, "TOPLEFT", 4, -4)
         header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
         header:SetHeight(34)
@@ -659,7 +659,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
 
         frame.matchesTitle = Label(frame, "MATCHED SPECIALIZATIONS & SLOTS", "GameFontNormalSmall")
         frame.matchesTitle:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -120)
-        frame.matchesTitle:SetTextColor(0.50, 0.72, 0.92)
+        frame.matchesTitle:SetTextColor(0.88, 0.68, 0.32)
 
         frame.matches = Label(frame, "", "GameFontHighlightSmall")
         frame.matches:SetPoint("TOPLEFT", frame.matchesTitle, "BOTTOMLEFT", 0, -7)
