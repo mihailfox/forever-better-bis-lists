@@ -6,15 +6,15 @@ An in-game gear reference for **World of Warcraft: Forever**, built around the r
 
 ### Options
 
-![Tooltip appearance and minimap settings](docs/screenshots/bis_options_01.jpg)
+![Tooltip appearance and minimap settings](docs/screenshots/bis_options_01.png)
 
-![Loot notifications, alert sounds and notification targets](docs/screenshots/bis_options_02.jpg)
+![Loot notifications, alert sounds and notification targets](docs/screenshots/bis_options_02.png)
 
 ### BiS browser
 
-![Warrior BiS list with item ranks, sources and inventory status](docs/screenshots/bis_ui_01.jpg)
+![Warrior BiS list with item ranks, sources and inventory status](docs/screenshots/bis_ui_01.png)
 
-![Class selector and specialization tabs in the BiS browser](docs/screenshots/bis_ui_02.jpg)
+![Class selector and specialization tabs in the BiS browser](docs/screenshots/bis_ui_02.png)
 
 ## Browse gear by class, build and phase
 
