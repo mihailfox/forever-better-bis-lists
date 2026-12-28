@@ -1,6 +1,6 @@
 # 1.2.1
 
-- Fixed native item-slot placeholder icons when browsing classes other than the current character's class.
+- Fixed native item-slot placeholder icons when browsing other classes, using Forever's `C_PaperDollInfo.GetInventorySlotInfoForInvSlot()` API with compatibility fallbacks.
 - Retained equipped-item icons when viewing the current character's class.
 
 ---
