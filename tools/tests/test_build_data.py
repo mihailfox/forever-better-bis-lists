@@ -3,9 +3,12 @@
 Run with: python -m unittest discover -s tools/tests -v
 """
 
+import io
 import sys
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest.mock import patch
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS_DIR))
@@ -130,6 +133,76 @@ class ItemParsingTests(unittest.TestCase):
         self.assertEqual(rows[0]["rank"], "BiS (Raid BiS)")
         self.assertEqual(rows[0]["items"], [(100, "", "")])
         self.assertEqual(rows[0]["src"][0]["raw"], "[npc=123]")
+
+
+class MetadataCacheTests(unittest.TestCase):
+    def test_recent_successful_metadata_is_reused(self):
+        with patch.dict(
+            build_data.NAMES,
+            {"item:100": {"n": "Test Item", "q": 4, "i": "inv_sword_04", "lv": 60}},
+            clear=True,
+        ), patch.dict(
+            build_data.NAMES_FETCHED_AT, {"item:100": 950}, clear=True
+        ), patch.object(build_data, "FORCE_REFRESH", False):
+            self.assertFalse(build_data.needs_lookup("item", 100, now=1000))
+
+    def test_expired_metadata_is_refetched(self):
+        expired_at = 1000 - build_data.CACHE_TTL_SECONDS - 1
+        with patch.dict(
+            build_data.NAMES,
+            {"npc:200": {"n": "Test NPC", "q": None, "i": None}},
+            clear=True,
+        ), patch.dict(
+            build_data.NAMES_FETCHED_AT, {"npc:200": expired_at}, clear=True
+        ), patch.object(build_data, "FORCE_REFRESH", False):
+            self.assertTrue(build_data.needs_lookup("npc", 200, now=1000))
+
+    def test_missing_and_failed_lookups_are_not_considered_cached(self):
+        with patch.dict(build_data.NAMES, {"npc:300": None}, clear=True), patch.dict(
+            build_data.NAMES_FETCHED_AT, {}, clear=True
+        ), patch.object(build_data, "FORCE_REFRESH", False):
+            self.assertTrue(build_data.needs_lookup("npc", 300, now=1000))
+            self.assertTrue(build_data.needs_lookup("npc", 301, now=1000))
+
+    def test_item_without_item_level_is_refetched_even_when_recent(self):
+        with patch.dict(
+            build_data.NAMES,
+            {"item:400": {"n": "Old Cache Entry", "q": 3, "i": "inv_helmet_01"}},
+            clear=True,
+        ), patch.dict(
+            build_data.NAMES_FETCHED_AT, {"item:400": 999}, clear=True
+        ), patch.object(build_data, "FORCE_REFRESH", False):
+            self.assertTrue(build_data.needs_lookup("item", 400, now=1000))
+
+    def test_force_refresh_bypasses_fresh_cache(self):
+        with patch.dict(
+            build_data.NAMES,
+            {"item:500": {"n": "Cached Item", "q": 4, "i": "inv_sword_04", "lv": 60}},
+            clear=True,
+        ), patch.dict(
+            build_data.NAMES_FETCHED_AT, {"item:500": 999}, clear=True
+        ), patch.object(build_data, "FORCE_REFRESH", True):
+            self.assertTrue(build_data.needs_lookup("item", 500, now=1000))
+
+    def test_failed_refresh_keeps_previous_data_but_remains_expired(self):
+        previous = {"n": "Known NPC", "q": None, "i": None}
+        with patch.dict(build_data.NAMES, {"npc:600": previous}, clear=True), patch.dict(
+            build_data.NAMES_FETCHED_AT,
+            {"npc:600": 1000 - build_data.CACHE_TTL_SECONDS - 10},
+            clear=True,
+        ), patch.object(build_data, "FORCE_REFRESH", False), patch.object(
+            build_data, "fetch", side_effect=urllib.error.URLError("temporary outage")
+        ):
+            self.assertEqual(build_data.lookup("npc", 600), previous)
+            self.assertTrue(build_data.needs_lookup("npc", 600, now=1000))
+
+    def test_fetch_retries_a_transient_connection_error(self):
+        with patch(
+            "build_data.urllib.request.urlopen",
+            side_effect=[urllib.error.URLError("temporary outage"), io.BytesIO(b"ok")],
+        ) as urlopen, patch("build_data.time.sleep"):
+            self.assertEqual(build_data.fetch("https://example.test/guide"), "ok")
+            self.assertEqual(urlopen.call_count, 2)
 
 
 if __name__ == "__main__":
