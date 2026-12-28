@@ -509,7 +509,7 @@ local function Create()
 	frame.thumb:SetWidth(3)
 	frame.list = list
 
-	-- footer: where the lists come from, the tooltip switch
+	-- footer: source attribution
 	local foot = CreateFrame("Frame", nil, frame)
 	foot:SetPoint("BOTTOMLEFT")
 	foot:SetPoint("BOTTOMRIGHT")
@@ -523,19 +523,7 @@ local function Create()
 	frame.source:SetPoint("LEFT", PAD + 2, 0)
 	frame.source:SetTextColor(0.5, 0.5, 0.54)
 
-	local toggle = CreateFrame("Button", nil, foot)
-	toggle:SetSize(230, FOOT_H - 6)
-	toggle:SetPoint("RIGHT", -PAD, 0)
-	toggle.text = Text(toggle, "GameFontHighlightSmall", "RIGHT")
-	toggle.text:SetPoint("RIGHT", -2, 0)
-	local toggleHl = toggle:CreateTexture(nil, "HIGHLIGHT")
-	toggleHl:SetColorTexture(1, 1, 1, 0.05)
-	toggleHl:SetAllPoints()
-	toggle:SetScript("OnClick", function()
-		ns.db.tooltipAll = not ns.db.tooltipAll
-		ns.Refresh()
-	end)
-	frame.toggle = toggle
+
 
 	frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 	frame:RegisterEvent("BAG_UPDATE_DELAYED")
@@ -623,7 +611,7 @@ function ns.Refresh()
 		frame.slotHint:SetText("Shift-click links an item")
 	end
 	frame.source:SetText(("Wowhead %s guide, updated %s"):format(spec.name, spec.modified or "?"))
-	frame.toggle.text:SetText("Tooltip shows: " .. (db.tooltipAll and "|cffffd100every listed item|r" or "|cffffd100top 3 and BiS|r"))
+
 end
 
 -- Opens or closes the window; with show = true it only opens.
