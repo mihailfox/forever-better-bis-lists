@@ -320,7 +320,7 @@ local function BuildNotificationCard(parent, top)
 
     local soundLabel = Label(soundPanel, "ALERT SOUND", "GameFontNormalSmall")
     soundLabel:SetPoint("LEFT", soundAccent, "RIGHT", 7, 0)
-    soundLabel:SetTextColor(0.55, 0.78, 1)
+    soundLabel:SetTextColor(1, 0.82, 0.42)
 
     local sound
     local function RefreshSound()
@@ -625,7 +625,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
 
         frame.iconBack = frame:CreateTexture(nil, "ARTWORK")
         frame.iconBack:SetTexture("Interface\\Buttons\\WHITE8X8")
-        frame.iconBack:SetVertexColor(0.06, 0.08, 0.11, 1)
+        frame.iconBack:SetVertexColor(0.08, 0.055, 0.025, 1)
         frame.iconBack:SetSize(54, 54)
         frame.iconBack:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -47)
 
@@ -633,7 +633,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
         frame.iconBorder:SetTexture("Interface\\Buttons\\WHITE8X8")
         frame.iconBorder:SetSize(50, 50)
         frame.iconBorder:SetPoint("CENTER", frame.iconBack, "CENTER")
-        frame.iconBorder:SetColorTexture(0.38, 0.43, 0.50, 1)
+        frame.iconBorder:SetColorTexture(0.42, 0.31, 0.16, 1)
 
         frame.icon = frame:CreateTexture(nil, "OVERLAY")
         frame.icon:SetSize(44, 44)
@@ -678,7 +678,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
 
     frame.source:SetText(sourceText)
     if sourceIsQuest then
-        frame.source:SetTextColor(0.45, 0.78, 1)
+        frame.source:SetTextColor(0.84, 0.72, 0.48)
     else
         frame.source:SetTextColor(1, 0.72, 0.24)
     end
