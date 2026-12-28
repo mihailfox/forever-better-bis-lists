@@ -44,7 +44,7 @@ function ns.DefaultPlayerSpecKey(class)
  end
  local preferred=DEFAULT_SPEC_KEYS[specID]
  for _,spec in ipairs(ns.data.specs) do
-  if spec.class==class and (spec.key==preferred or (not preferred and spec.name==specName)) then
+  if spec.class==class and (spec.key==preferred or spec.name==specName) then
    return spec.key
   end
  end
@@ -328,6 +328,7 @@ local function InitDB(db)
   -- then replace its current class choice with the active in-game specialization.
   if not db.characterStateMigrationDone then
    for classKey,specKey in pairs(db.spec) do characterState.specs[classKey]=specKey end
+   characterState.specs[playerClass]=ns.DefaultPlayerSpecKey(playerClass) or characterState.specs[playerClass]
    db.characterStateMigrationDone=true
   end
   db.characters[characterKey]=characterState
