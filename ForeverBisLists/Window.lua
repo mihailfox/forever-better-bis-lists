@@ -416,6 +416,9 @@ local function SelectClass(class)
 		return
 	end
 	ns.db.viewClass = class
+	if ns.characterSettings then
+		ns.characterSettings.viewClass = class
+	end
 	ns.Build(class)
 	offset = 0
 	UpdateSpecTabs()
