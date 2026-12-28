@@ -95,9 +95,9 @@ jobs:
           {
             echo "## Automated BiS data refresh"
             echo
-            echo "Regenerated `ForeverBisLists/Data.lua` from the Wowhead Forever class guides using `tools/build_data.py`."
+            printf '%s\\n' "Regenerated ForeverBisLists/Data.lua from the Wowhead Forever class guides using tools/build_data.py."
             echo
-            echo "- Dataset build date: `${built_date:-unknown}`"
+            printf -- "- Dataset build date: %s\\n" "${built_date:-unknown}"
             echo "- Configured builds: 29 across all 9 classes"
             echo "- Parser regression tests: passed"
             echo "- Generated-data validation: passed"
