@@ -1,3 +1,18 @@
+# 1.2.1
+
+- Fixed native item-slot placeholder icons when browsing other classes, using Forever's `C_PaperDollInfo.GetInventorySlotInfoForInvSlot()` API with compatibility fallbacks.
+- Retained equipped-item icons when viewing the current character's class.
+
+---
+
+# 1.2.0
+
+- Main BiS window can browse all 9 classes and every guide specialization/build.
+- Defaults to the current character's class and active specialization, with per-character class/spec selection.
+- Redesigned the main window and options palette to follow World of Warcraft: Forever's dark panels, Blizzard fonts, warm gold highlights and native-style controls.
+
+---
+
 # 1.1.0
 
 - Configurable tooltip highlight colors (red by default) with outlined, bold emphasis.

@@ -5,6 +5,20 @@ ns.QUALITY = { [0]="9d9d9d","ffffff","1eff00","0070dd","a335ee","ff8000" }
 ns.PHASES = { {id=0,name="Pre-raid"},{id=1,name="Phase 1"} }
 ns.CLASS_ORDER = {"WARRIOR","PALADIN","HUNTER","ROGUE","PRIEST","SHAMAN","MAGE","WARLOCK","DRUID"}
 ns.CLASS_NAMES = {WARRIOR="Warrior",PALADIN="Paladin",HUNTER="Hunter",ROGUE="Rogue",PRIEST="Priest",SHAMAN="Shaman",MAGE="Mage",WARLOCK="Warlock",DRUID="Druid"}
+-- WoW Forever exposes the current retail-style specialization IDs through
+-- C_SpecializationInfo. Some guide entries are build variants of one game spec:
+-- Survival defaults to Weaving; Feral defaults to DPS. Both variants remain selectable.
+local DEFAULT_SPEC_KEYS = {
+ [71]="warrior-arms",[72]="warrior-fury",[73]="warrior-protection",
+ [65]="paladin-holy",[66]="paladin-protection",[70]="paladin-retribution",
+ [253]="hunter-beast-mastery",[254]="hunter-marksmanship",[255]="hunter-survival-weaving",
+ [259]="rogue-assassination",[260]="rogue-combat",[261]="rogue-subtlety",
+ [256]="priest-discipline",[257]="priest-holy",[258]="priest-shadow",
+ [262]="shaman-elemental",[263]="shaman-enhancement",[264]="shaman-restoration",
+ [62]="mage-arcane",[63]="mage-fire",[64]="mage-frost",
+ [265]="warlock-affliction",[266]="warlock-demonology",[267]="warlock-destruction",
+ [102]="druid-balance",[103]="druid-feral-dps",[104]="druid-feral-tank",[105]="druid-restoration",
+}
 local POS={"ffd100","c8ccd6","d28b4c"}
 local function Plain(v) return not (issecretvalue and issecretvalue(v)) end
 function ns.PosColor(pos) return POS[pos] or "7f7f86" end
@@ -16,11 +30,42 @@ local function SourceFor(row,i,side)
  return table.concat(parts," / ")
 end
 
--- Preserve all classes in the generated dataset. The main window still builds only
--- this character's class; alert subscriptions use the untouched cross-class source data.
-function ns.Build()
+-- Detect the player's active specialization and map it to the guide's build key.
+-- English-name matching is a fallback for any future specialization IDs not listed above.
+function ns.DefaultPlayerSpecKey(class)
+ local specID, specName
+ local api=C_SpecializationInfo
+ if api and api.GetSpecialization and api.GetSpecializationInfo then
+  local ok,index=pcall(api.GetSpecialization)
+  if ok and index then
+   local infoOK,id,name=pcall(api.GetSpecializationInfo,index)
+   if infoOK then specID,specName=id,name end
+  end
+ end
+ local preferred=DEFAULT_SPEC_KEYS[specID]
+ for _,spec in ipairs(ns.data.specs) do
+  if spec.class==class and (spec.key==preferred or spec.name==specName) then
+   return spec.key
+  end
+ end
+ for _,spec in ipairs(ns.data.specs) do
+  if spec.class==class then return spec.key end
+ end
+end
+
+-- Build the visible guide index for the selected class. The alert index remains
+-- scoped to the player's own class by default, regardless of the viewed class.
+function ns.Build(viewClass)
  local side=UnitFactionGroup("player")=="Alliance" and "A" or "H"
- local _,class=UnitClass("player")
+ local _,playerClass=UnitClass("player")
+ ns.playerClass=playerClass
+ local class=viewClass or (ns.db and ns.db.viewClass) or playerClass
+ local valid=false
+ for _,classKey in ipairs(ns.CLASS_ORDER) do
+  if classKey==class then valid=true; break end
+ end
+ if not valid then class=playerClass end
+ if ns.db then ns.db.viewClass=class end
  local phase=ns.db.phase or 0
  local specs,index={},{}
  for _,spec in ipairs(ns.data.specs) do
@@ -71,7 +116,7 @@ function ns.BuildAlertIndex()
   if filter.selectionMode=="custom" then
    selected=selectedClasses[spec.class]==true or selectedSpecs[spec.key]==true
   else
-   selected=spec.class==ns.class
+   selected=spec.class==(ns.playerClass or ns.class)
   end
   if selected then
    for _,slot in ipairs(spec.slots) do
@@ -263,6 +308,44 @@ local function InitDB(db)
  if type(a.specs)~="table" then a.specs={} end
  if db.tooltipColor==nil then db.tooltipColor="ff3333" end
  if type(db.spec)~="table" then db.spec={} end
+ local _,playerClass=UnitClass("player")
+ ns.playerClass=playerClass
+
+ -- SavedVariables are account-wide, so keep the selected guide class/spec per character.
+ local characterKey=UnitGUID and UnitGUID("player")
+ if not characterKey then
+  local name=UnitName("player") or "Player"
+  local realm=GetRealmName and GetRealmName() or ""
+  characterKey=name.."@"..realm
+ end
+ ns.characterKey=characterKey
+
+ db.characters=type(db.characters)=="table" and db.characters or {}
+ local characterState=db.characters[characterKey]
+ if type(characterState)~="table" then
+  characterState={viewClass=playerClass,specs={}}
+  -- One-time migration: preserve prior saved spec choices for this first character,
+  -- then replace its current class choice with the active in-game specialization.
+  if not db.characterStateMigrationDone then
+   for classKey,specKey in pairs(db.spec) do characterState.specs[classKey]=specKey end
+   characterState.specs[playerClass]=ns.DefaultPlayerSpecKey(playerClass) or characterState.specs[playerClass]
+   db.characterStateMigrationDone=true
+  end
+  db.characters[characterKey]=characterState
+ end
+ if type(characterState.specs)~="table" then characterState.specs={} end
+ local validViewClass=false
+ for _,classKey in ipairs(ns.CLASS_ORDER) do
+  if characterState.viewClass==classKey then validViewClass=true; break end
+ end
+ if not validViewClass then characterState.viewClass=playerClass end
+ if not characterState.specs[playerClass] then
+  characterState.specs[playerClass]=ns.DefaultPlayerSpecKey(playerClass)
+ end
+
+ ns.characterSettings=characterState
+ db.viewClass=characterState.viewClass
+ db.spec=characterState.specs
  if type(db.slot)~="table" then db.slot={} end
  db.minimap=type(db.minimap)=="table" and db.minimap or {}
  if db.minimap.hide==nil then db.minimap.hide=false end

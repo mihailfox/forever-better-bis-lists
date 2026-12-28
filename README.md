@@ -6,14 +6,14 @@ Forever BiS Lists shows the ranked Best in Slot gear lists from the Wowhead clas
 
 ![The BiS Lists window](docs/screenshot.png)
 
-- All 9 classes: a tab for each spec of your class
+- Browse all 9 classes and every guide build; the window opens on your current class and active specialization
 - Every slot in the guide's own order, with where each item comes from: boss and dungeon, quest, reputation, profession or vendor
 - Item tooltips say "BiS 1", "BiS 2", "BiS 3", and mark everything the guide calls BiS, so a top item doesn't get sold by mistake
 - Tier tokens, Head of Onyxia and other items you hand in show the BiS places of what they turn into
 - The window marks what you wear and what is in your bags
 - Only items your faction can get
 - Pre-raid lists by default; switch to Phase 1 in the window to add the loot of Onyxia's Lair, Hyjal Summit and the Barrow Deeps where the guides list it
-- The main window loads the lists of your own class; the notification filter can monitor any class/spec
+- Class and specialization selections are saved per character; the notification filter remains independently configurable
 - Tooltip highlight color is configurable (red by default)
 - Optional visual and audio alerts when a selected BiS item appears in group loot or as a quest reward
 - Alerts default to every spec for your class; custom mode supports multiple classes and specs
