@@ -444,14 +444,16 @@ local function BuildTargetCard(parent, top)
         tileData.classCheckbox = classCheckbox
 
         for index, spec in ipairs(specs) do
-            local specCheckbox = Check(tile, spec.name, a.specs[spec.key], function(value)
+            local specKey = spec.key
+            local specName = spec.name
+            local specCheckbox = Check(tile, specName, a.specs[specKey], function(value)
                 if a.classes[class] then
                     a.classes[class] = nil
                     for _, sibling in ipairs(specs) do
                         a.specs[sibling.key] = true
                     end
                 end
-                a.specs[spec.key] = value and true or nil
+                a.specs[specKey] = value and true or nil
                 RefreshTargetChecks()
                 ns.BuildAlertIndex()
             end)
@@ -459,7 +461,7 @@ local function BuildTargetCard(parent, top)
             specCheckbox:SetPoint("TOPLEFT", tile, "TOPLEFT", 12, -30 - ((index - 1) * 22))
             specCheckbox.Text:SetFontObject("GameFontHighlightSmall")
             tileData.specControls[#tileData.specControls + 1] = {
-                key = spec.key,
+                key = specKey,
                 checkbox = specCheckbox,
             }
         end
