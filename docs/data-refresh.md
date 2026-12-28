@@ -1,6 +1,6 @@
 # Refreshing BiS guide data
 
-The generated addon dataset lives in `ForeverBisLists/Data.lua`. It is built from the Wowhead Forever class guides by `tools/build_data.py`; do not edit the generated file manually.
+The generated addon dataset lives in `ForeverBetterBiSLists/Data.lua`. It is built from the Wowhead Forever class guides by `tools/build_data.py`; do not edit the generated file manually.
 
 ## Automatic refresh
 

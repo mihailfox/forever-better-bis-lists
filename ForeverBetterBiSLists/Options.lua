@@ -571,7 +571,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
     end
 
     if not ns.alertFrame then
-        local frame = CreateFrame("Frame", "ForeverBisListsAlertFrame", UIParent, "BackdropTemplate")
+        local frame = CreateFrame("Frame", "ForeverBetterBiSListsAlertFrame", UIParent, "BackdropTemplate")
         frame:SetSize(520, 170)
         frame:SetFrameStrata("HIGH")
         frame:SetFrameLevel(100)
@@ -704,7 +704,7 @@ end
 
 local function CreatePanel()
     local panel = CreateFrame("Frame")
-    panel.name = "Forever BiS Lists"
+    panel.name = "Forever Better BiS Lists"
     panel:SetHeight(1600)
 
     local content = CreateScrollPanel(panel)
@@ -712,7 +712,7 @@ local function CreatePanel()
 
     y = y + CreateHeader(
         content,
-        "Forever BiS Lists",
+        "Forever Better BiS Lists",
         "Configure tooltip highlights, item notifications and the class specializations monitored for BiS upgrades."
     )
 

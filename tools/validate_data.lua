@@ -1,7 +1,7 @@
 -- Validate the committed/generated Data.lua without making any network requests.
 -- Run: lua5.1 tools/validate_data.lua [path/to/Data.lua]
 
-local path = arg[1] or "ForeverBisLists/Data.lua"
+local path = arg[1] or "ForeverBetterBiSLists/Data.lua"
 local ns = {}
 local chunk, loadError = loadfile(path)
 if not chunk then
@@ -9,7 +9,7 @@ if not chunk then
     os.exit(1)
 end
 
-local loaded, runtimeError = pcall(chunk, "ForeverBisLists", ns)
+local loaded, runtimeError = pcall(chunk, "ForeverBetterBiSLists", ns)
 if not loaded then
     io.stderr:write("Unable to execute " .. path .. ": " .. tostring(runtimeError) .. "\n")
     os.exit(1)

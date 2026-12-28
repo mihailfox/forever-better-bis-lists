@@ -20,37 +20,37 @@ jobs:
       - name: Validate addon Lua syntax
         run: |
           set -euo pipefail
-          find ForeverBisLists -type f -name '*.lua' -print0 | while IFS= read -r -d '' file; do
+          find ForeverBetterBiSLists -type f -name '*.lua' -print0 | while IFS= read -r -d '' file; do
             echo "Checking $file"
             luac5.1 -p "$file"
           done
       - name: Test guide parser
         run: python3 -m unittest discover -s tools/tests -v
       - name: Validate generated BiS data
-        run: lua5.1 tools/validate_data.lua ForeverBisLists/Data.lua
+        run: lua5.1 tools/validate_data.lua ForeverBetterBiSLists/Data.lua
       - name: Validate TOC and package addon
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          root = Path("ForeverBisLists")
-          toc = (root / "ForeverBisLists.toc").read_text()
+          root = Path("ForeverBetterBiSLists")
+          toc = (root / "ForeverBetterBiSLists.toc").read_text()
           entries = [line.strip() for line in toc.splitlines()
                      if line.strip().endswith(".lua")]
           assert entries == ["Data.lua", "Core.lua", "Window.lua", "Options.lua", "Minimap.lua"], entries
           for name in entries:
               assert (root / name).is_file(), name
-          with zipfile.ZipFile("ForeverBisLists.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+          with zipfile.ZipFile("ForeverBetterBiSLists.zip", "w", zipfile.ZIP_DEFLATED) as archive:
               for path in root.rglob("*"):
                   if path.is_file():
                       archive.write(path, path.as_posix())
-          with zipfile.ZipFile("ForeverBisLists.zip") as archive:
+          with zipfile.ZipFile("ForeverBetterBiSLists.zip") as archive:
               names = archive.namelist()
-              assert "ForeverBisLists/ForeverBisLists.toc" in names
-              assert all(name.startswith("ForeverBisLists/") for name in names)
+              assert "ForeverBetterBiSLists/ForeverBetterBiSLists.toc" in names
+              assert all(name.startswith("ForeverBetterBiSLists/") for name in names)
           print("TOC and addon package validated.")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: ForeverBisLists-addon
-          path: ForeverBisLists.zip
+          name: ForeverBetterBiSLists-addon
+          path: ForeverBetterBiSLists.zip

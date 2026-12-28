@@ -3,10 +3,10 @@ local menu
 local ICON="Interface\\Icons\\INV_Sword_04"
 local function ToggleMenu(owner)
  if not menu then
-  menu=CreateFrame("Frame","ForeverBisListsMinimapMenu",UIParent,"BackdropTemplate")
+  menu=CreateFrame("Frame","ForeverBetterBiSListsMinimapMenu",UIParent,"BackdropTemplate")
   menu:SetSize(210,105); menu:SetFrameStrata("DIALOG"); menu:SetClampedToScreen(true)
   menu:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background-Dark",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",tile=true,tileSize=16,edgeSize=14,insets={left=3,right=3,top=3,bottom=3}})
-  local title=menu:CreateFontString(nil,"ARTWORK","GameFontNormal"); title:SetPoint("TOPLEFT",12,-10); title:SetText("Forever BiS Lists")
+  local title=menu:CreateFontString(nil,"ARTWORK","GameFontNormal"); title:SetPoint("TOPLEFT",12,-10); title:SetText("Forever Better BiS Lists")
   local open=CreateFrame("Button",nil,menu,"UIPanelButtonTemplate"); open:SetSize(184,23); open:SetPoint("TOPLEFT",12,-34); open:SetText("Open BiS Lists")
   open:SetScript("OnClick",function() menu:Hide(); ns.Toggle(true) end)
   local cfg=CreateFrame("Button",nil,menu,"UIPanelButtonTemplate"); cfg:SetSize(184,23); cfg:SetPoint("TOPLEFT",12,-62); cfg:SetText("Options")
@@ -18,7 +18,7 @@ local function ToggleMenu(owner)
 end
 local function CreateButton(db)
  if not Minimap then return end
- local b=CreateFrame("Button","ForeverBisListsMinimapButton",Minimap)
+ local b=CreateFrame("Button","ForeverBetterBiSListsMinimapButton",Minimap)
  b:SetSize(31,31); b:SetFrameStrata("MEDIUM"); b:SetFrameLevel(8)
  b:RegisterForClicks("LeftButtonUp","RightButtonUp"); b:RegisterForDrag("LeftButton")
  b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
@@ -42,7 +42,7 @@ local function CreateButton(db)
   if button=="RightButton" then ToggleMenu(self) else if menu then menu:Hide() end; ns.Toggle() end
  end)
  b:SetScript("OnEnter",function(self)
-  GameTooltip:SetOwner(self,"ANCHOR_LEFT"); GameTooltip:AddLine("Forever BiS Lists",1,.82,0)
+  GameTooltip:SetOwner(self,"ANCHOR_LEFT"); GameTooltip:AddLine("Forever Better BiS Lists",1,.82,0)
   GameTooltip:AddLine("Left-click: Open lists",1,1,1); GameTooltip:AddLine("Right-click: Quick menu",1,1,1)
   GameTooltip:AddLine("Drag: Move around minimap",.7,.7,.7); GameTooltip:Show()
  end)

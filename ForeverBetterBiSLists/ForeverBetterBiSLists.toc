@@ -1,10 +1,10 @@
 ## Interface: 16001
-## Title: Forever BiS Lists
+## Title: Forever Better BiS Lists
 ## Notes: Ranked best-in-slot gear lists, tooltip highlights, minimap access and loot/reward notifications.
 ## Author: Pervan
 ## IconTexture: Interface\Icons\INV_Sword_04
 ## Version: 1.2.2
-## SavedVariables: ForeverBisListsDB
+## SavedVariables: ForeverBetterBiSListsDB
 
 Data.lua
 Core.lua
