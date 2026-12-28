@@ -30,6 +30,8 @@ jobs:
           find ForeverBisLists -type f -name '*.lua' -print0 | while IFS= read -r -d '' file; do
             luac5.1 -p "$file"
           done
+          python3 -m unittest discover -s tools/tests -v
+          lua5.1 tools/validate_data.lua ForeverBisLists/Data.lua
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
