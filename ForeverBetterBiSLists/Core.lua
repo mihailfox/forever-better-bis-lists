@@ -304,7 +304,7 @@ local function InitDB(db)
  if a.audio==nil then a.audio=true end
  if a.sound==nil then a.sound="RAID_WARNING" end
  if a.selectionMode==nil then a.selectionMode="own" end
- if a.autoClose==nil then a.autoClose=true end
+ if type(a.autoClose)~="boolean" then a.autoClose=true end
  if type(a.autoCloseSeconds)~="number" then a.autoCloseSeconds=15 end
  a.autoCloseSeconds=math.max(5,math.min(30,math.floor(a.autoCloseSeconds+0.5)))
  if type(a.combatOpacity)~="number" then a.combatOpacity=35 end
