@@ -304,6 +304,13 @@ local function InitDB(db)
  if a.audio==nil then a.audio=true end
  if a.sound==nil then a.sound="RAID_WARNING" end
  if a.selectionMode==nil then a.selectionMode="own" end
+ if type(a.autoClose)~="boolean" then a.autoClose=true end
+ if type(a.autoCloseSeconds)~="number" then a.autoCloseSeconds=15 end
+ a.autoCloseSeconds=math.max(5,math.min(30,math.floor(a.autoCloseSeconds+0.5)))
+ if type(a.combatOpacity)~="number" then a.combatOpacity=35 end
+ a.combatOpacity=math.max(20,math.min(80,math.floor((a.combatOpacity/5)+0.5)*5))
+ if type(a.topOffset)~="number" then a.topOffset=50 end
+ a.topOffset=math.max(0,math.min(200,math.floor((a.topOffset/5)+0.5)*5))
  if type(a.classes)~="table" then a.classes={} end
  if type(a.specs)~="table" then a.specs={} end
  if db.tooltipColor==nil then db.tooltipColor="ff3333" end

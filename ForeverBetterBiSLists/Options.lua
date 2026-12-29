@@ -50,6 +50,55 @@ local function Check(parent, text, value, onChanged)
     return checkbox
 end
 
+local function ValueSlider(parent, labelText, minimum, maximum, step, currentValue, suffix, onChanged, x, top, width)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(width, 52)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -top)
+
+    local label = Label(row, labelText, "GameFontHighlightSmall")
+    label:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    label:SetTextColor(0.82, 0.86, 0.92)
+
+    local valueLabel = Label(row, "", "GameFontHighlightSmall")
+    valueLabel:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
+    valueLabel:SetTextColor(1, 0.82, 0.42)
+
+    local slider = CreateFrame("Slider", nil, row)
+    slider:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -25)
+    slider:SetSize(width - 8, 16)
+    slider:SetMinMaxValues(minimum, maximum)
+    slider:SetValueStep(step)
+    if slider.SetObeyStepOnDrag then
+        slider:SetObeyStepOnDrag(true)
+    end
+    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+
+    local track = slider:CreateTexture(nil, "BACKGROUND")
+    track:SetTexture("Interface\\Buttons\\UI-SliderBar-Background")
+    track:SetVertexColor(0.72, 0.58, 0.34, 0.9)
+    track:SetPoint("LEFT", slider, "LEFT", 8, 0)
+    track:SetPoint("RIGHT", slider, "RIGHT", -8, 0)
+    track:SetHeight(8)
+
+    local thumb = slider:GetThumbTexture()
+    if thumb then
+        thumb:SetSize(18, 18)
+    end
+
+    local function Refresh(value)
+        local snapped = minimum + math.floor(((value - minimum) / step) + 0.5) * step
+        snapped = math.max(minimum, math.min(maximum, snapped))
+        valueLabel:SetText(tostring(snapped) .. (suffix or ""))
+        onChanged(snapped)
+    end
+
+    slider:SetScript("OnValueChanged", function(_, value)
+        Refresh(value)
+    end)
+    slider:SetValue(math.max(minimum, math.min(maximum, currentValue)))
+    return row, slider
+end
+
 local function CreateHeader(parent, titleText, subtitleText)
     local accent = parent:CreateTexture(nil, "ARTWORK")
     accent:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -292,10 +341,11 @@ local function BuildNotificationCard(parent, top)
     audio:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -122)
 
     local testVisual = Button(card, "Test Visual Alert", 145, function()
+        -- A settings preview should work even when real visual notifications are disabled.
         ns.ShowItemAlert(0, "Example BiS Item", {
             "Warrior Arms - Head",
             "Mage Frost - Trinket",
-        }, "drop")
+        }, "drop", true)
     end)
     testVisual:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -159)
 
@@ -352,6 +402,63 @@ local function BuildNotificationCard(parent, top)
         ns.PlayAlertSound(true)
     end)
     testSound:SetPoint("TOPLEFT", soundPanel, "TOPLEFT", 218, -30)
+
+    return card
+end
+
+local function BuildAlertBehaviorCard(parent, top)
+    local a = ns.db.alerts
+    local card = CreateCard(
+        parent,
+        "ALERT WINDOW BEHAVIOR",
+        "Set an auto-close delay and top offset. Combat opacity is the percentage of the alert that remains visible (35% means 65% transparent).",
+        top,
+        252
+    )
+
+    local autoClose = Check(card, "Automatically close alerts", a.autoClose, function(value)
+        a.autoClose = value
+        if ns.UpdateAlertFrameTimer then
+            ns.UpdateAlertFrameTimer()
+        end
+    end)
+    autoClose:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -62)
+
+    ValueSlider(
+        card, "Time before closing", 5, 30, 1,
+        a.autoCloseSeconds or 15, " sec",
+        function(value)
+            a.autoCloseSeconds = value
+            if ns.UpdateAlertFrameTimer then
+                ns.UpdateAlertFrameTimer()
+            end
+        end,
+        18, 102, 235
+    )
+
+    ValueSlider(
+        card, "Combat opacity", 20, 80, 5,
+        a.combatOpacity or 35, "%",
+        function(value)
+            a.combatOpacity = value
+            if ns.UpdateAlertFrameAlpha then
+                ns.UpdateAlertFrameAlpha()
+            end
+        end,
+        292, 102, 235
+    )
+
+    ValueSlider(
+        card, "Distance from top", 0, 200, 5,
+        a.topOffset or 50, " px",
+        function(value)
+            a.topOffset = value
+            if ns.UpdateAlertFramePosition then
+                ns.UpdateAlertFramePosition()
+            end
+        end,
+        18, 174, 235
+    )
 
     return card
 end
@@ -549,9 +656,55 @@ function ns.PlayAlertSound(force)
     end
 end
 
-function ns.ShowItemAlert(id, name, matches, sourceType)
+function ns.UpdateAlertFrameAlpha()
+    local frame = ns.alertFrame
+    if not frame then
+        return
+    end
+
+    local alerts = ns.db and ns.db.alerts or {}
+    local inCombat = UnitAffectingCombat and UnitAffectingCombat("player")
+    local alpha = inCombat and ((alerts.combatOpacity or 35) / 100) or 1
+    frame:SetAlpha(alpha)
+end
+
+function ns.UpdateAlertFramePosition()
+    local frame = ns.alertFrame
+    if not frame then
+        return
+    end
+
+    local alerts = ns.db and ns.db.alerts or {}
+    frame:ClearAllPoints()
+    frame:SetPoint("TOP", UIParent, "TOP", 0, -(alerts.topOffset or 50))
+end
+
+function ns.UpdateAlertFrameTimer()
+    local frame = ns.alertFrame
+    if not frame then
+        return
+    end
+
+    local alerts = ns.db and ns.db.alerts or {}
+    if not alerts.autoClose then
+        frame.autoCloseAt = nil
+        frame.timerBar:Hide()
+        return
+    end
+
+    if frame:IsShown() then
+        local duration = alerts.autoCloseSeconds or 15
+        frame.autoCloseAt = GetTime() + duration
+        frame.timerBar:SetMinMaxValues(0, duration)
+        frame.timerBar:SetValue(duration)
+        frame.timerBar:Show()
+        frame.countdownUpdate = 0
+    end
+end
+
+function ns.ShowItemAlert(id, name, matches, sourceType, force)
     local alerts = ns.db and ns.db.alerts
-    if not alerts or not alerts.visual then
+    if not alerts or (not alerts.visual and not force) then
         return
     end
 
@@ -576,7 +729,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
         frame:SetFrameStrata("HIGH")
         frame:SetFrameLevel(100)
         frame:SetClampedToScreen(true)
-        frame:SetPoint("TOP", UIParent, "TOP", 0, -115)
+        frame:SetPoint("TOP", UIParent, "TOP", 0, -(alerts.topOffset or 50))
         frame:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -622,6 +775,52 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
             frame:Hide()
         end)
         frame.close = close
+
+        -- The countdown bar drains from full to empty as the alert approaches auto-close.
+        frame.timerBar = CreateFrame("StatusBar", nil, frame)
+        frame.timerBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 4, 4)
+        frame.timerBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -4, 4)
+        frame.timerBar:SetHeight(3)
+        frame.timerBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        frame.timerBar:SetStatusBarColor(1, 0.78, 0.22, 1)
+        frame.timerBar:SetMinMaxValues(0, 15)
+        frame.timerBar:SetValue(15)
+        frame.timerBar.background = frame.timerBar:CreateTexture(nil, "BACKGROUND")
+        frame.timerBar.background:SetAllPoints()
+        frame.timerBar.background:SetColorTexture(0.12, 0.085, 0.035, 0.95)
+        frame.timerBar:Hide()
+
+        frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+        frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        frame:SetScript("OnEvent", function()
+            ns.UpdateAlertFrameAlpha()
+        end)
+        frame:SetScript("OnShow", function()
+            ns.UpdateAlertFrameAlpha()
+        end)
+        frame:SetScript("OnHide", function(self)
+            self.autoCloseAt = nil
+            self.countdownUpdate = 0
+        end)
+        frame:SetScript("OnUpdate", function(self, elapsed)
+            if not self.autoCloseAt then
+                return
+            end
+
+            self.countdownUpdate = (self.countdownUpdate or 0) + elapsed
+            if self.countdownUpdate < 0.03 then
+                return
+            end
+            self.countdownUpdate = 0
+
+            local remaining = self.autoCloseAt - GetTime()
+            if remaining <= 0 then
+                self.autoCloseAt = nil
+                self:Hide()
+                return
+            end
+            self.timerBar:SetValue(remaining)
+        end)
 
         frame.iconBack = frame:CreateTexture(nil, "ARTWORK")
         frame.iconBack:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -693,7 +892,11 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
     local height = 148 + matchCount * 17
     frame:SetHeight(height)
     frame.matches:SetHeight(matchCount * 17 + 4)
+
+    ns.UpdateAlertFramePosition()
     frame:Show()
+    ns.UpdateAlertFrameAlpha()
+    ns.UpdateAlertFrameTimer()
 end
 
 local function Register(panel)
@@ -723,6 +926,9 @@ local function CreatePanel()
     y = y + card:GetHeight() + 14
 
     card = BuildNotificationCard(content, y)
+    y = y + card:GetHeight() + 14
+
+    card = BuildAlertBehaviorCard(content, y)
     y = y + card:GetHeight() + 14
 
     card = BuildTargetCard(content, y)
