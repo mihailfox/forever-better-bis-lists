@@ -410,7 +410,7 @@ local function BuildAlertBehaviorCard(parent, top)
     local card = CreateCard(
         parent,
         "ALERT WINDOW BEHAVIOR",
-        "Control how long item alerts remain visible and how they behave during combat.",
+        "Set an auto-close delay and top offset. Combat opacity is the percentage of the alert that remains visible (35% means 65% transparent).",
         top,
         252
     )
@@ -787,6 +787,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
         frame.timerBar.background = frame.timerBar:CreateTexture(nil, "BACKGROUND")
         frame.timerBar.background:SetAllPoints()
         frame.timerBar.background:SetColorTexture(0.12, 0.085, 0.035, 0.95)
+        frame.timerBar:Hide()
 
         frame:RegisterEvent("PLAYER_REGEN_DISABLED")
         frame:RegisterEvent("PLAYER_REGEN_ENABLED")
