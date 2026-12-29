@@ -51,52 +51,55 @@ local function Check(parent, text, value, onChanged)
 end
 
 local function ValueSlider(parent, labelText, minimum, maximum, step, currentValue, suffix, onChanged, x, top, width)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(width, 52)
-    row:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -top)
-
-    local label = Label(row, labelText, "GameFontHighlightSmall")
-    label:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    local label = Label(parent, labelText, "GameFontNormal")
+    label:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -top)
     label:SetTextColor(0.82, 0.86, 0.92)
 
-    local valueLabel = Label(row, "", "GameFontHighlightSmall")
-    valueLabel:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
-    valueLabel:SetTextColor(1, 0.82, 0.42)
+    local valueText = Label(parent, "", "GameFontHighlight")
+    valueText:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -top)
+    valueText:SetJustifyH("RIGHT")
+    valueText:SetTextColor(1, 0.82, 0.42)
 
-    local slider = CreateFrame("Slider", nil, row)
-    slider:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -25)
-    slider:SetSize(width - 8, 16)
+    local slider = CreateFrame("Slider", nil, parent, "OptionsSliderTemplate")
+    slider:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -top - 25)
+    slider:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -top - 25)
+    slider:SetHeight(16)
     slider:SetMinMaxValues(minimum, maximum)
     slider:SetValueStep(step)
     if slider.SetObeyStepOnDrag then
         slider:SetObeyStepOnDrag(true)
     end
-    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
 
-    local track = slider:CreateTexture(nil, "BACKGROUND")
-    track:SetTexture("Interface\\Buttons\\UI-SliderBar-Background")
-    track:SetVertexColor(0.72, 0.58, 0.34, 0.9)
-    track:SetPoint("LEFT", slider, "LEFT", 8, 0)
-    track:SetPoint("RIGHT", slider, "RIGHT", -8, 0)
-    track:SetHeight(8)
-
-    local thumb = slider:GetThumbTexture()
-    if thumb then
-        thumb:SetSize(18, 18)
+    local function SnapValue(value)
+        local snapped = minimum + math.floor(((value - minimum) / step) + 0.5) * step
+        return math.max(minimum, math.min(maximum, snapped))
     end
 
-    local function Refresh(value)
-        local snapped = minimum + math.floor(((value - minimum) / step) + 0.5) * step
-        snapped = math.max(minimum, math.min(maximum, snapped))
-        valueLabel:SetText(tostring(snapped) .. (suffix or ""))
-        onChanged(snapped)
+    local function FormatValue(value)
+        local formatted = string.format("%.0f", value)
+        if suffix and suffix ~= "" then
+            formatted = formatted .. " " .. suffix
+        end
+        return formatted
+    end
+
+    local initialValue = SnapValue(tonumber(currentValue) or minimum)
+    slider:SetValue(initialValue)
+    valueText:SetText(FormatValue(initialValue))
+    if slider.Low then
+        slider.Low:SetText(FormatValue(minimum))
+    end
+    if slider.High then
+        slider.High:SetText(FormatValue(maximum))
     end
 
     slider:SetScript("OnValueChanged", function(_, value)
-        Refresh(value)
+        local snapped = SnapValue(value)
+        valueText:SetText(FormatValue(snapped))
+        onChanged(snapped)
     end)
-    slider:SetValue(math.max(minimum, math.min(maximum, currentValue)))
-    return row, slider
+
+    return slider
 end
 
 local function CreateHeader(parent, titleText, subtitleText)
@@ -413,7 +416,7 @@ local function BuildAlertBehaviorCard(parent, top)
         "ALERT WINDOW BEHAVIOR",
         "Set an auto-close delay and top offset. Combat opacity is the percentage of the alert that remains visible (35% means 65% transparent).",
         top,
-        252
+        320
     )
 
     local autoClose = Check(card, "Automatically close alerts", a.autoClose, function(value)
@@ -433,7 +436,7 @@ local function BuildAlertBehaviorCard(parent, top)
                 ns.UpdateAlertFrameTimer()
             end
         end,
-        18, 102, 235
+        18, 102, 450
     )
 
     ValueSlider(
@@ -445,7 +448,7 @@ local function BuildAlertBehaviorCard(parent, top)
                 ns.UpdateAlertFrameAlpha()
             end
         end,
-        292, 102, 235
+        18, 174, 450
     )
 
     ValueSlider(
@@ -457,7 +460,7 @@ local function BuildAlertBehaviorCard(parent, top)
                 ns.UpdateAlertFramePosition()
             end
         end,
-        18, 174, 235
+        18, 246, 450
     )
 
     return card
