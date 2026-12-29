@@ -84,6 +84,7 @@ local function ValueSlider(parent, labelText, minimum, maximum, step, currentVal
     end
 
     local initialValue = SnapValue(tonumber(currentValue) or minimum)
+    slider:SetValue(initialValue)
     valueText:SetText(FormatValue(initialValue))
     if slider.Low then
         slider.Low:SetText(FormatValue(minimum))
@@ -97,7 +98,7 @@ local function ValueSlider(parent, labelText, minimum, maximum, step, currentVal
         valueText:SetText(FormatValue(snapped))
         onChanged(snapped)
     end)
-    slider:SetValue(initialValue)
+
     return slider
 end
 
