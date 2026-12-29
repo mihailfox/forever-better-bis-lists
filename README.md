@@ -4,6 +4,9 @@ An in-game gear reference for **World of Warcraft: Forever**, built around the r
 
 ## Screenshots
 
+### BiS Notification
+![Notification test demo](docs/screenshots/bis_notification_window.png)
+
 ### BiS browser
 
 ![Warrior BiS list with item ranks, sources and inventory status](docs/screenshots/bis_ui_01.png)
