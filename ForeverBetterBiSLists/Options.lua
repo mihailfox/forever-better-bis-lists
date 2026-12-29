@@ -341,10 +341,11 @@ local function BuildNotificationCard(parent, top)
     audio:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -122)
 
     local testVisual = Button(card, "Test Visual Alert", 145, function()
+        -- A settings preview should work even when real visual notifications are disabled.
         ns.ShowItemAlert(0, "Example BiS Item", {
             "Warrior Arms - Head",
             "Mage Frost - Trinket",
-        }, "drop")
+        }, "drop", true)
     end)
     testVisual:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -159)
 
@@ -701,9 +702,9 @@ function ns.UpdateAlertFrameTimer()
     end
 end
 
-function ns.ShowItemAlert(id, name, matches, sourceType)
+function ns.ShowItemAlert(id, name, matches, sourceType, force)
     local alerts = ns.db and ns.db.alerts
-    if not alerts or not alerts.visual then
+    if not alerts or (not alerts.visual and not force) then
         return
     end
 
