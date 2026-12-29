@@ -50,6 +50,55 @@ local function Check(parent, text, value, onChanged)
     return checkbox
 end
 
+local function ValueSlider(parent, labelText, minimum, maximum, step, currentValue, suffix, onChanged, x, top, width)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(width, 52)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -top)
+
+    local label = Label(row, labelText, "GameFontHighlightSmall")
+    label:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    label:SetTextColor(0.82, 0.86, 0.92)
+
+    local valueLabel = Label(row, "", "GameFontHighlightSmall")
+    valueLabel:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
+    valueLabel:SetTextColor(1, 0.82, 0.42)
+
+    local slider = CreateFrame("Slider", nil, row)
+    slider:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -25)
+    slider:SetSize(width - 8, 16)
+    slider:SetMinMaxValues(minimum, maximum)
+    slider:SetValueStep(step)
+    if slider.SetObeyStepOnDrag then
+        slider:SetObeyStepOnDrag(true)
+    end
+    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+
+    local track = slider:CreateTexture(nil, "BACKGROUND")
+    track:SetTexture("Interface\\Buttons\\UI-SliderBar-Background")
+    track:SetVertexColor(0.72, 0.58, 0.34, 0.9)
+    track:SetPoint("LEFT", slider, "LEFT", 8, 0)
+    track:SetPoint("RIGHT", slider, "RIGHT", -8, 0)
+    track:SetHeight(8)
+
+    local thumb = slider:GetThumbTexture()
+    if thumb then
+        thumb:SetSize(18, 18)
+    end
+
+    local function Refresh(value)
+        local snapped = minimum + math.floor(((value - minimum) / step) + 0.5) * step
+        snapped = math.max(minimum, math.min(maximum, snapped))
+        valueLabel:SetText(tostring(snapped) .. (suffix or ""))
+        onChanged(snapped)
+    end
+
+    slider:SetScript("OnValueChanged", function(_, value)
+        Refresh(value)
+    end)
+    slider:SetValue(math.max(minimum, math.min(maximum, currentValue)))
+    return row, slider
+end
+
 local function CreateHeader(parent, titleText, subtitleText)
     local accent = parent:CreateTexture(nil, "ARTWORK")
     accent:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -352,6 +401,58 @@ local function BuildNotificationCard(parent, top)
         ns.PlayAlertSound(true)
     end)
     testSound:SetPoint("TOPLEFT", soundPanel, "TOPLEFT", 218, -30)
+
+    return card
+end
+
+local function BuildAlertBehaviorCard(parent, top)
+    local a = ns.db.alerts
+    local card = CreateCard(
+        parent,
+        "ALERT WINDOW BEHAVIOR",
+        "Control how long item alerts remain visible and how they behave during combat.",
+        top,
+        252
+    )
+
+    local autoClose = Check(card, "Automatically close alerts", a.autoClose, function(value)
+        a.autoClose = value
+        if ns.UpdateAlertFrameTimer then
+            ns.UpdateAlertFrameTimer()
+        end
+    end)
+    autoClose:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -62)
+
+    ValueSlider(
+        card, "Time before closing", 5, 30, 1,
+        a.autoCloseSeconds or 15, " sec",
+        function(value) a.autoCloseSeconds = value end,
+        18, 102, 235
+    )
+
+    ValueSlider(
+        card, "Combat opacity", 20, 80, 5,
+        a.combatOpacity or 35, "%",
+        function(value)
+            a.combatOpacity = value
+            if ns.UpdateAlertFrameAlpha then
+                ns.UpdateAlertFrameAlpha()
+            end
+        end,
+        292, 102, 235
+    )
+
+    ValueSlider(
+        card, "Distance from top", 0, 200, 5,
+        a.topOffset or 50, " px",
+        function(value)
+            a.topOffset = value
+            if ns.UpdateAlertFramePosition then
+                ns.UpdateAlertFramePosition()
+            end
+        end,
+        18, 174, 235
+    )
 
     return card
 end
@@ -723,6 +824,9 @@ local function CreatePanel()
     y = y + card:GetHeight() + 14
 
     card = BuildNotificationCard(content, y)
+    y = y + card:GetHeight() + 14
+
+    card = BuildAlertBehaviorCard(content, y)
     y = y + card:GetHeight() + 14
 
     card = BuildTargetCard(content, y)
