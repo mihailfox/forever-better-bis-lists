@@ -52,7 +52,7 @@ end
 
 local function ValueSlider(parent, labelText, minimum, maximum, step, currentValue, suffix, onChanged, x, top, width)
     local label = Label(parent, labelText, "GameFontNormal")
-    label:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -top)
+    label:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -top)
     label:SetTextColor(0.82, 0.86, 0.92)
 
     local valueText = Label(parent, "", "GameFontHighlight")
@@ -61,8 +61,8 @@ local function ValueSlider(parent, labelText, minimum, maximum, step, currentVal
     valueText:SetTextColor(1, 0.82, 0.42)
 
     local slider = CreateFrame("Slider", nil, parent, "OptionsSliderTemplate")
-    slider:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -top - 25)
-    slider:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + width, -top - 25)
+    slider:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -top - 25)
+    slider:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -top - 25)
     slider:SetHeight(16)
     slider:SetMinMaxValues(minimum, maximum)
     slider:SetValueStep(step)
@@ -416,7 +416,7 @@ local function BuildAlertBehaviorCard(parent, top)
         "ALERT WINDOW BEHAVIOR",
         "Set an auto-close delay and top offset. Combat opacity is the percentage of the alert that remains visible (35% means 65% transparent).",
         top,
-        252
+        320
     )
 
     local autoClose = Check(card, "Automatically close alerts", a.autoClose, function(value)
@@ -436,7 +436,7 @@ local function BuildAlertBehaviorCard(parent, top)
                 ns.UpdateAlertFrameTimer()
             end
         end,
-        18, 102, 235
+        18, 102, 450
     )
 
     ValueSlider(
@@ -448,7 +448,7 @@ local function BuildAlertBehaviorCard(parent, top)
                 ns.UpdateAlertFrameAlpha()
             end
         end,
-        292, 102, 235
+        18, 174, 450
     )
 
     ValueSlider(
@@ -460,7 +460,7 @@ local function BuildAlertBehaviorCard(parent, top)
                 ns.UpdateAlertFramePosition()
             end
         end,
-        18, 174, 235
+        18, 246, 450
     )
 
     return card
