@@ -56,13 +56,13 @@ local function ValueSlider(parent, labelText, minimum, maximum, step, currentVal
     label:SetTextColor(0.82, 0.86, 0.92)
 
     local valueText = Label(parent, "", "GameFontHighlight")
-    valueText:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + width, -top)
+    valueText:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -top)
     valueText:SetJustifyH("RIGHT")
     valueText:SetTextColor(1, 0.82, 0.42)
 
     local slider = CreateFrame("Slider", nil, parent, "OptionsSliderTemplate")
-    slider:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -top - 25)
-    slider:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + width, -top - 25)
+    slider:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -top - 25)
+    slider:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -top - 25)
     slider:SetHeight(16)
     slider:SetMinMaxValues(minimum, maximum)
     slider:SetValueStep(step)
