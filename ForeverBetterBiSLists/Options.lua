@@ -426,7 +426,12 @@ local function BuildAlertBehaviorCard(parent, top)
     ValueSlider(
         card, "Time before closing", 5, 30, 1,
         a.autoCloseSeconds or 15, " sec",
-        function(value) a.autoCloseSeconds = value end,
+        function(value)
+            a.autoCloseSeconds = value
+            if ns.UpdateAlertFrameTimer then
+                ns.UpdateAlertFrameTimer()
+            end
+        end,
         18, 102, 235
     )
 
@@ -650,6 +655,52 @@ function ns.PlayAlertSound(force)
     end
 end
 
+function ns.UpdateAlertFrameAlpha()
+    local frame = ns.alertFrame
+    if not frame then
+        return
+    end
+
+    local alerts = ns.db and ns.db.alerts or {}
+    local inCombat = UnitAffectingCombat and UnitAffectingCombat("player")
+    local alpha = inCombat and ((alerts.combatOpacity or 35) / 100) or 1
+    frame:SetAlpha(alpha)
+end
+
+function ns.UpdateAlertFramePosition()
+    local frame = ns.alertFrame
+    if not frame then
+        return
+    end
+
+    local alerts = ns.db and ns.db.alerts or {}
+    frame:ClearAllPoints()
+    frame:SetPoint("TOP", UIParent, "TOP", 0, -(alerts.topOffset or 50))
+end
+
+function ns.UpdateAlertFrameTimer()
+    local frame = ns.alertFrame
+    if not frame then
+        return
+    end
+
+    local alerts = ns.db and ns.db.alerts or {}
+    if not alerts.autoClose then
+        frame.autoCloseAt = nil
+        frame.timerBar:Hide()
+        return
+    end
+
+    if frame:IsShown() then
+        local duration = alerts.autoCloseSeconds or 15
+        frame.autoCloseAt = GetTime() + duration
+        frame.timerBar:SetMinMaxValues(0, duration)
+        frame.timerBar:SetValue(duration)
+        frame.timerBar:Show()
+        frame.countdownUpdate = 0
+    end
+end
+
 function ns.ShowItemAlert(id, name, matches, sourceType)
     local alerts = ns.db and ns.db.alerts
     if not alerts or not alerts.visual then
@@ -677,7 +728,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
         frame:SetFrameStrata("HIGH")
         frame:SetFrameLevel(100)
         frame:SetClampedToScreen(true)
-        frame:SetPoint("TOP", UIParent, "TOP", 0, -115)
+        frame:SetPoint("TOP", UIParent, "TOP", 0, -(alerts.topOffset or 50))
         frame:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -723,6 +774,51 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
             frame:Hide()
         end)
         frame.close = close
+
+        -- The countdown bar drains from full to empty as the alert approaches auto-close.
+        frame.timerBar = CreateFrame("StatusBar", nil, frame)
+        frame.timerBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 4, 4)
+        frame.timerBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -4, 4)
+        frame.timerBar:SetHeight(3)
+        frame.timerBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        frame.timerBar:SetStatusBarColor(1, 0.78, 0.22, 1)
+        frame.timerBar:SetMinMaxValues(0, 15)
+        frame.timerBar:SetValue(15)
+        frame.timerBar.background = frame.timerBar:CreateTexture(nil, "BACKGROUND")
+        frame.timerBar.background:SetAllPoints()
+        frame.timerBar.background:SetColorTexture(0.12, 0.085, 0.035, 0.95)
+
+        frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+        frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        frame:SetScript("OnEvent", function()
+            ns.UpdateAlertFrameAlpha()
+        end)
+        frame:SetScript("OnShow", function()
+            ns.UpdateAlertFrameAlpha()
+        end)
+        frame:SetScript("OnHide", function(self)
+            self.autoCloseAt = nil
+            self.countdownUpdate = 0
+        end)
+        frame:SetScript("OnUpdate", function(self, elapsed)
+            if not self.autoCloseAt then
+                return
+            end
+
+            self.countdownUpdate = (self.countdownUpdate or 0) + elapsed
+            if self.countdownUpdate < 0.03 then
+                return
+            end
+            self.countdownUpdate = 0
+
+            local remaining = self.autoCloseAt - GetTime()
+            if remaining <= 0 then
+                self.autoCloseAt = nil
+                self:Hide()
+                return
+            end
+            self.timerBar:SetValue(remaining)
+        end)
 
         frame.iconBack = frame:CreateTexture(nil, "ARTWORK")
         frame.iconBack:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -794,7 +890,11 @@ function ns.ShowItemAlert(id, name, matches, sourceType)
     local height = 148 + matchCount * 17
     frame:SetHeight(height)
     frame.matches:SetHeight(matchCount * 17 + 4)
+
+    ns.UpdateAlertFramePosition()
     frame:Show()
+    ns.UpdateAlertFrameAlpha()
+    ns.UpdateAlertFrameTimer()
 end
 
 local function Register(panel)
