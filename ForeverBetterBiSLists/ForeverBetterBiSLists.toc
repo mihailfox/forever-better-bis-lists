@@ -10,6 +10,7 @@ Data.lua
 Core.lua
 ClassProfiles.lua
 CustomLists.lua
+CustomListsShare.lua
 Window.lua
 CustomListsWindow.lua
 Options.lua
