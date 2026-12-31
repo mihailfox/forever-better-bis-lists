@@ -119,6 +119,42 @@ local function IsNotificationTarget(spec,filter)
  return spec.class==(ns.playerClass or ns.class)
 end
 
+local function BuildCustomListMatchIndex()
+ local direct=ns.CustomLists and ns.CustomLists.BuildSelectedItemIndex() or {}
+ local index,seenTurnins={},{}
+ for itemID,memberships in pairs(direct) do
+  local entries={}
+  for _,membership in ipairs(memberships) do
+   local copy={}
+   for key,value in pairs(membership) do copy[key]=value end
+   entries[#entries+1]=copy
+  end
+  index[itemID]=entries
+ end
+
+ -- Selected custom-list results also match their known token/source items.
+ -- Use the direct membership index as the source so token chains cannot recurse.
+ for tokenID,gives in pairs(ns.data.turnins or {}) do
+  for _,resultID in ipairs(gives) do
+   for _,membership in ipairs(direct[resultID] or {}) do
+    local dedupKey=tostring(membership.id)..":"..tostring(resultID)
+    seenTurnins[tokenID]=seenTurnins[tokenID] or {}
+    if not seenTurnins[tokenID][dedupKey] then
+     seenTurnins[tokenID][dedupKey]=true
+     local copy={}
+     for key,value in pairs(membership) do copy[key]=value end
+     copy.resultID=resultID
+     copy.resultName=ns.data.items[resultID] and ns.data.items[resultID].n
+     local entries=index[tokenID] or {}
+     index[tokenID]=entries
+     entries[#entries+1]=copy
+    end
+   end
+  end
+ end
+ return index
+end
+
 -- Build a tooltip-specific index using notification targets while retaining the
 -- active phase, faction filtering, per-slot ranking and turn-in tooltip behavior.
 function ns.BuildTooltipIndex()
@@ -147,7 +183,7 @@ function ns.BuildTooltipIndex()
   end
  end
  ns.tooltipIndex=index
- ns.customTooltipIndex=ns.CustomLists and ns.CustomLists.BuildSelectedItemIndex() or {}
+ ns.customTooltipIndex=BuildCustomListMatchIndex()
 end
 
 function ns.BuildAlertIndex()
@@ -178,7 +214,7 @@ function ns.BuildAlertIndex()
   end
  end
  ns.alertIndex=index
- ns.customListAlertIndex=ns.CustomLists and ns.CustomLists.BuildSelectedItemIndex() or {}
+ ns.customListAlertIndex=BuildCustomListMatchIndex()
  ns.BuildTooltipIndex()
 end
 
@@ -226,6 +262,9 @@ local function AddLines(tooltip,data)
   local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
   if membership.race and membership.race~="" then className=className.." / "..membership.race end
   local line=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
+  if membership.resultName then
+   line=line.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
+  end
   if membership.note and membership.note~="" then
    line=line.." - "..tostring(membership.note):gsub("|","||")
   end
@@ -261,6 +300,9 @@ local function AlertMatches(id)
   local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
   if membership.race and membership.race~="" then className=className.." / "..membership.race end
   local label=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
+  if membership.resultName then
+   label=label.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
+  end
   if membership.note and membership.note~="" then
    label=label.." - "..tostring(membership.note):gsub("|","||")
   end
@@ -269,17 +311,20 @@ local function AlertMatches(id)
  return name,matches
 end
 local recent={}
-local function Notify(id,source,key)
+local function Notify(id,source,eventKey)
  local a=ns.db and ns.db.alerts
  if not a or not a.enabled or type(id)~="number" or not Plain(id) then return end
  if source=="drop" and not a.drops then return end
  if source=="quest" and not a.questRewards then return end
  local name,matches=AlertMatches(id)
  if not name then return end
+
  local now=GetTime and GetTime() or 0
- key=tostring(key or (source..":"..id))
- if recent[key] and now-recent[key]<8 then return end
- recent[key]=now
+ -- Different event IDs can describe the same item from the same source
+ -- (for example quest choice and quest-loot events). Deduplicate by item/source.
+ local dedupKey=tostring(source)..":"..tostring(id)
+ if recent[dedupKey] and now-recent[dedupKey]<8 then return end
+ recent[dedupKey]=now
  for k,t in pairs(recent) do if now-t>60 then recent[k]=nil end end
 
  local metadata
@@ -287,11 +332,19 @@ local function Notify(id,source,key)
  if a.visual and not ns.data.items[id] and customRows and #customRows>0 and ns.CustomLists then
   local resolving=true
   metadata=ns.CustomLists.ResolveItem(id,function(resolved)
-   if not resolving and resolved and ns.db.alerts.enabled and ns.db.alerts.visual
-      and (source~="drop" or ns.db.alerts.drops)
-      and (source~="quest" or ns.db.alerts.questRewards)
-      and ns.ShowItemAlert then
-    ns.ShowItemAlert(id,resolved.name,matches,source,nil,resolved)
+   resolving=false
+   local current=ns.db and ns.db.alerts
+   if not resolved or not current or not current.enabled or not current.visual
+      or (source=="drop" and not current.drops)
+      or (source=="quest" and not current.questRewards)
+      or not ns.ShowItemAlert then
+    return
+   end
+   -- Recheck current targets: the user may have deselected/deleted the list
+   -- while item metadata was loading.
+   local currentName,currentMatches=AlertMatches(id)
+   if currentName then
+    ns.ShowItemAlert(id,resolved.name or currentName,currentMatches,source,nil,resolved)
    end
   end)
   resolving=false
@@ -301,6 +354,9 @@ local function Notify(id,source,key)
  if a.visual and ns.ShowItemAlert then ns.ShowItemAlert(id,name,matches,source,nil,metadata) end
  if a.audio and ns.PlayAlertSound then ns.PlayAlertSound() end
 end
+
+ns.GetItemAlertMatches=AlertMatches
+ns.NotifyItem=Notify
 local function GetRollItemID(rollID)
  if type(GetLootRollItemLink)=="function" then
   local ok,link=pcall(GetLootRollItemLink,rollID)
