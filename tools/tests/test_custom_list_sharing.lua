@@ -87,6 +87,34 @@ local function check(condition, message)
     assert(condition, message or "assertion failed")
 end
 
+local function isValidUTF8(value)
+    local index = 1
+    while index <= #value do
+        local first = value:byte(index)
+        local width
+        if first < 0x80 then
+            width = 1
+        elseif first >= 0xC2 and first <= 0xDF then
+            width = 2
+        elseif first >= 0xE0 and first <= 0xEF then
+            width = 3
+        elseif first >= 0xF0 and first <= 0xF4 then
+            width = 4
+        else
+            return false
+        end
+
+        for offset = 1, width - 1 do
+            local continuation = value:byte(index + offset)
+            if not continuation or continuation < 0x80 or continuation > 0xBF then
+                return false
+            end
+        end
+        index = index + width
+    end
+    return true
+end
+
 local function createClient(name)
     activePlayer = name
     local ns = {}
@@ -114,7 +142,8 @@ check(sender.eventFrame.events.CHAT_MSG_ADDON_LOGGED == true
 
 activePlayer = "Sender"
 local list = assert(sender.ns.CustomLists.CreateList("Share Test", "WARRIOR", "Alliance"))
-assert(sender.ns.CustomLists.AddItem(list.id, 12345, "share note"))
+local unicodeNote = string.rep("a", 168) .. "ș" .. string.rep("b", 10)
+assert(sender.ns.CustomLists.AddItem(list.id, 12345, unicodeNote))
 assert(sender.ns.CustomLists.AddItem(list.id, 23456, "another note"))
 
 local promptResponse
@@ -150,7 +179,7 @@ check(importedLists[1].name == "Share Test" and importedLists[1].class == "WARRI
     "shared list should preserve name, class and faction")
 check(#importedLists[1].items == 2
     and importedLists[1].items[1].itemID == 12345
-    and importedLists[1].items[1].note == "share note"
+    and importedLists[1].items[1].note == unicodeNote
     and importedLists[1].items[2].itemID == 23456,
     "shared list should preserve item order, IDs and notes")
 check(sender.share ~= nil, "sender share module should remain initialized")
@@ -173,6 +202,11 @@ for _, packet in ipairs(sentPackets) do
         "all share messages should use the registered private addon prefix over WHISPER")
     check(packet.logged == true,
         "user-generated list data should use the logged addon-message API when available")
+    if packet.message:match("^D|") then
+        local chunk = packet.message:match("^D|%d+|%d+|(.*)$")
+        check(chunk ~= nil and isValidUTF8(chunk),
+            "logged transfer chunks must not split UTF-8 characters")
+    end
 end
 
 -- Older clients without the logged sender should still use the legacy API.
