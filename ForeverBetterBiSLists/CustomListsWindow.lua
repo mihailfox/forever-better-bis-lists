@@ -589,7 +589,7 @@ local function Create()
 
     frame.createButton = Button(left, "New List", 96, function()
         local name = frame.nameEdit:GetText()
-        local list, err = ns.CustomLists.CreateList(name, currentClass, currentFaction)
+        local list, err = ns.CustomLists.CreateList(name, currentClass, ns.ClassProfiles.GetCurrentFaction() or currentFaction)
         if not list then
             SetStatus(err or "Could not create list.", true)
             return
