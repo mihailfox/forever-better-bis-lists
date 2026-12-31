@@ -751,7 +751,7 @@ local function Create()
     local noteColumn = Text(right, "NOTE", "GameFontNormalSmall")
     noteColumn:SetPoint("TOPLEFT", 240, -198)
     noteColumn:SetTextColor(0.72, 0.72, 0.74)
-    local statusColumn = Text(right, "CLASS USABILITY", "GameFontNormalSmall")
+    local statusColumn = Text(right, "PROFILE STATUS", "GameFontNormalSmall")
     statusColumn:SetPoint("TOPRIGHT", right, "TOPRIGHT", -28, -198)
     statusColumn:SetTextColor(0.72, 0.72, 0.74)
 
