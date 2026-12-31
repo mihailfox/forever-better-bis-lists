@@ -19,7 +19,8 @@ Custom lists supplement the Wowhead-derived BiS guides. They must not replace, m
 - Multiple named, user-owned lists.
 - One required base class per list; multiple lists may belong to the same class.
 - A class equipment profile that guides item selection and categorization.
-- Optional race refinement for weapon proficiencies that differ by race.
+- Optional race refinement only for classes whose published Forever weapon-skill matrix changes by race (currently Warrior, Hunter and Druid).
+- No race field for classes whose documented weapon-skill matrix is identical across their supported races.
 - Adding/removing items and maintaining a user-defined order.
 - In-game list management and browsing.
 - Independent custom-list selection in Notification Options.
@@ -80,9 +81,11 @@ The editor should show concise explanations for trainable, level-gated or race-d
 **Compatibility model requirements:**
 
 - Keep class equipment rules in a data-driven profile, separate from the UI and notification code.
-- Model weapon proficiency at class level and, where required, refine it by race.
+- Model weapon proficiency at class level and, where required, refine it by race. The current Forever weapon tables require race refinement for Warrior, Hunter and Druid; the published matrices for Paladin, Priest, Rogue, Shaman, Mage and Warlock do not currently require a race choice.
+- Treat "Default" versus "Trainable" as a training-status distinction, not a difference in eventual item eligibility. Race selection matters when it changes whether a category is usable at all, or when the user wants the precise starting/training status.
+- Do not use this race field to score racial combat bonuses. Forever's weapon-specialization racial traits are combat-stat effects, not weapon-proficiency eligibility.
 - Model level requirements for armor proficiencies (for example, Mail or Plate training at level 40 where applicable in WoW: Forever).
-- Model talent-gated weapon access separately from ordinary weapon training (for example, Shaman two-handed axes and maces require the Two-Handed Axes and Maces talent).
+- Model talent-gated weapon access separately from ordinary weapon training. Current Forever weapon-skill tables list Shaman two-handed axes and maces as trainable; do not mark them talent-gated without a current in-game or official reference confirming that restriction.
 - Treat the profile as a practical eligibility guide, not an unconditional guarantee that every individual item is equipable. Item-level class/race restrictions and unusual requirements still need to be respected.
 - Do not use the current player's usability result as the sole answer for a list assigned to a different class.
 - Allow a user to keep an item marked **Unknown** in a list. Unknown classification must not cause data loss or Lua errors.
@@ -259,7 +262,7 @@ The feature is complete when all of the following hold:
 
 The profile definitions should be checked against WoW: Forever information, not copied blindly from generic Retail-era class rules.
 
-- [WoW: Forever — Weapon Trainer & Skill Guide](https://www.wowhead.com/forever/guide/classes/weapon-trainer-skill-locations) — weapon skills by class and race; includes the Druid Polearm difference and Warrior/Wand restriction.
+- [WoW: Forever — Weapon Trainer & Skill Guide](https://www.wowhead.com/forever/guide/classes/weapon-trainer-skill-locations) — current weapon-skill matrices by class and race; shows meaningful race variation for Warrior, Hunter and Druid, and Shaman two-handed axes/maces as trainable.
 - [WoW: Forever — Hunter Leveling Guide](https://www.wowhead.com/forever/guide/classes/hunter/leveling-guide) — Hunter ranged and melee weapon categories, exclusions, and Mail training.
 - [WoW: Forever — Druid class page](https://www.wowhead.com/forever/class=11/druid) — Druid weapon capabilities and Idol relic slot.
 - [WoW: Forever — Paladin class page](https://www.wowhead.com/forever/class=2/paladin) — Libram relics and armor proficiencies.
