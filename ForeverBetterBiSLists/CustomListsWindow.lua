@@ -1025,6 +1025,61 @@ function ns.ToggleCustomLists(show)
     end
 end
 
+
+local sharePromptFrame
+function ns.PromptCustomListShare(offer, respond)
+    if not sharePromptFrame then
+        sharePromptFrame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        sharePromptFrame:SetSize(430, 190)
+        sharePromptFrame:SetPoint("CENTER")
+        sharePromptFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+        sharePromptFrame:SetToplevel(true)
+        sharePromptFrame:SetClampedToScreen(true)
+        sharePromptFrame:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 14,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        sharePromptFrame:SetBackdropColor(1, 1, 1, 0.99)
+        sharePromptFrame:SetBackdropBorderColor(0.58, 0.43, 0.20, 0.95)
+
+        local title = Text(sharePromptFrame, "INCOMING CUSTOM LIST", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", 18, -18)
+        title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+        sharePromptFrame.message = Text(sharePromptFrame, "", "GameFontHighlight")
+        sharePromptFrame.message:SetPoint("TOPLEFT", 18, -52)
+        sharePromptFrame.message:SetWidth(390)
+        sharePromptFrame.message:SetWordWrap(true)
+
+        local accept = Button(sharePromptFrame, "Accept & Import", 130, function()
+            sharePromptFrame:Hide()
+            if sharePromptFrame.respond then sharePromptFrame.respond(true) end
+        end)
+        accept:SetPoint("BOTTOMLEFT", 18, 18)
+        local decline = Button(sharePromptFrame, "Decline", 90, function()
+            sharePromptFrame:Hide()
+            if sharePromptFrame.respond then sharePromptFrame.respond(false) end
+        end)
+        decline:SetPoint("BOTTOMRIGHT", -18, 18)
+        sharePromptFrame:Hide()
+    end
+
+    sharePromptFrame.respond = respond
+    sharePromptFrame.message:SetText(("%s wants to send you the custom list \"%s\" (%d items). Accepting imports a new copy; it does not overwrite your lists."):format(
+        tostring(offer.sender), tostring(offer.listName), tonumber(offer.itemCount) or 0
+    ))
+    sharePromptFrame:Show()
+end
+
+function ns.OnCustomListShareStatus(message, isError)
+    SetStatus(message, isError)
+    if not frame or not frame:IsShown() then
+        local color = isError and "|cffff6666" or "|cffd1b36b"
+        print(color .. "BiS Lists: " .. tostring(message) .. "|r")
+    end
+end
+
 SLASH_FOREVERBETTERBISLISTSCUSTOM1 = "/biscustom"
 SlashCmdList["FOREVERBETTERBISLISTSCUSTOM"] = function()
     if ns.ToggleCustomLists then
