@@ -92,6 +92,10 @@ check(profiles.GetWeaponStatus("HUNTER", "Human", "crossbows") == "trainable",
     "Human Hunters can train Crossbows")
 check(profiles.GetWeaponStatus("WARRIOR", "Troll", "one_hand_swords") == "trainable",
     "Troll Warriors train rather than start with One-Handed Swords")
+check(profiles.GetWeaponStatus("WARRIOR", "Troll", "daggers") == "available",
+    "Troll Warriors start with Daggers")
+check(profiles.GetWeaponStatus("WARRIOR", "Troll", "thrown") == "available",
+    "Troll Warriors start with Thrown weapons")
 check(profiles.GetWeaponStatus("HUNTER", "Orc", "bows") == "available",
     "Orc Hunters start with Bows")
 check(profiles.GetWeaponStatus("DRUID", "Tauren", "one_hand_maces") == "available",
