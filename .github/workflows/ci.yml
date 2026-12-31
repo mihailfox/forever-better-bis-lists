@@ -39,7 +39,7 @@ jobs:
           toc = (root / "ForeverBetterBiSLists.toc").read_text()
           entries = [line.strip() for line in toc.splitlines()
                      if line.strip().endswith(".lua")]
-          assert entries == ["Data.lua", "Core.lua", "ClassProfiles.lua", "CustomLists.lua", "Window.lua", "Options.lua", "Minimap.lua"], entries
+          assert entries == ["Data.lua", "Core.lua", "ClassProfiles.lua", "CustomLists.lua", "Window.lua", "CustomListsWindow.lua", "Options.lua", "Minimap.lua"], entries
           for name in entries:
               assert (root / name).is_file(), name
           with zipfile.ZipFile("ForeverBetterBiSLists.zip", "w", zipfile.ZIP_DEFLATED) as archive:
