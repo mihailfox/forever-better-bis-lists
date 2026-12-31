@@ -13,6 +13,7 @@ local selectedID
 local listOffset, itemOffset = 0, 0
 local listRows, itemRows = {}, {}
 local requestedItems = {}
+local failedItems = {}
 local currentClass, currentRace
 local deleteConfirm = false
 
@@ -119,9 +120,10 @@ local function CreatePicker(parent, width, optionsProvider, onSelect)
             item:SetPoint("TOPLEFT", menu, "TOPLEFT", 2, -1 - ((index - 1) * 24))
             item.text:SetText(option.label)
             item.optionValue = option.value
+            item.optionLabel = option.label
             item:SetScript("OnClick", function(self)
                 menu:Hide()
-                picker:SetValue(self.optionValue, option.label)
+                picker:SetValue(self.optionValue, self.optionLabel)
                 onSelect(self.optionValue)
             end)
             item:Show()
@@ -232,6 +234,9 @@ local function RefreshListRows()
     end
     if not selectedID and #lists > 0 then
         selectedID = lists[1].id
+        if frame.nameEdit then
+            frame.nameEdit:SetText(lists[1].name)
+        end
     end
 
     local maximumOffset = math.max(0, #lists - LIST_ROWS)
@@ -269,7 +274,7 @@ local function RefreshItemRows()
     local list = selectedID and ns.CustomLists.GetList(selectedID)
     if not list then
         frame.detailTitle:SetText("Select or create a list")
-        frame.detailSub:SetText("Add your own item IDs or item links. Lists are saved per character.")
+        frame.detailSub:SetText("Add your own item IDs or item links. Lists are shared across this WoW account.")
         frame.classPicker:Show()
         frame.racePicker:Show()
         frame.itemEdit:Disable()
@@ -314,6 +319,8 @@ local function RefreshItemRows()
         if entry then
             local name, icon, status = ItemDisplay(entry.itemID, list)
             row.itemID = entry.itemID
+            row.entryIndex = entryIndex
+            row.nameButton.itemID = entry.itemID
             row.icon:SetTexture(icon)
             row.name:SetText(name)
             row.name:SetTextColor(0.90, 0.89, 0.86)
@@ -324,13 +331,17 @@ local function RefreshItemRows()
             row.down:SetEnabled(entryIndex < #list.items)
             row:Show()
 
-            if not requestedItems[entry.itemID] then
-                local metadata = ns.CustomLists.ResolveItem(entry.itemID)
+            local itemID, listID = entry.itemID, list.id
+            if not requestedItems[itemID] and not failedItems[itemID] then
+                local metadata = ns.CustomLists.ResolveItem(itemID)
                 if not metadata then
-                    requestedItems[entry.itemID] = true
-                    ns.CustomLists.ResolveItem(entry.itemID, function()
-                        requestedItems[entry.itemID] = nil
-                        if selectedID == list.id then
+                    requestedItems[itemID] = true
+                    ns.CustomLists.ResolveItem(itemID, function(resolved)
+                        requestedItems[itemID] = nil
+                        if not resolved then
+                            failedItems[itemID] = true
+                        end
+                        if selectedID == listID then
                             ns.RefreshCustomLists()
                         end
                     end)
@@ -408,7 +419,6 @@ local function CreateItemRow(parent, index)
     row.name:SetPoint("LEFT")
     row.name:SetPoint("RIGHT")
     row.nameButton:SetScript("OnEnter", function(self)
-        row.itemID = row.itemID
         ShowItemTooltip(self)
     end)
     row.nameButton:SetScript("OnLeave", HideItemTooltip)
@@ -459,8 +469,12 @@ local function CreateItemRow(parent, index)
     row.state:SetPoint("LEFT", row.remove, "RIGHT", 7, 0)
     row.state:SetWidth(90)
     row.state:SetJustifyH("RIGHT")
-    row:SetScript("OnShow", function()
-        local _, _, _, _, _ = nil, nil, nil, nil, nil
+    row:EnableMouseWheel(true)
+    row:SetScript("OnMouseWheel", function(_, delta)
+        local list = selectedID and ns.CustomLists.GetList(selectedID)
+        local count = list and #list.items or 0
+        itemOffset = math.max(0, math.min(math.max(0, count - ITEM_ROWS), itemOffset - delta * 2))
+        Refresh()
     end)
     return row
 end
@@ -494,8 +508,8 @@ local function Create()
     header:RegisterForDrag("LeftButton")
     header:SetScript("OnDragStart", function() frame:StartMoving() end)
     header:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
-    Fill(header, "BACKGROUND", 0.08, 0.055, 0.028, 0.75)
-        :SetPoint("TOPLEFT")
+    local headerShade = Fill(header, "BACKGROUND", 0.08, 0.055, 0.028, 0.75)
+    headerShade:SetAllPoints(header)
     local title = Text(header, "Custom Item Lists", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 18, -12)
     title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
@@ -526,6 +540,12 @@ local function Create()
 
     for index = 1, LIST_ROWS do
         listRows[index] = CreateListRow(left, index)
+        listRows[index]:EnableMouseWheel(true)
+        listRows[index]:SetScript("OnMouseWheel", function(_, delta)
+            local count = #ns.CustomLists.GetAll()
+            listOffset = math.max(0, math.min(math.max(0, count - LIST_ROWS), listOffset - delta * 2))
+            Refresh()
+        end)
     end
     left:EnableMouseWheel(true)
     left:SetScript("OnMouseWheel", function(_, delta)
@@ -573,7 +593,12 @@ local function Create()
 
     frame.duplicateButton = Button(left, "Duplicate", 96, function()
         if not selectedID then return end
-        local list, err = ns.CustomLists.DuplicateList(selectedID, frame.nameEdit:GetText())
+        local current = ns.CustomLists.GetList(selectedID)
+        local newName = frame.nameEdit:GetText()
+        if current and newName:lower() == current.name:lower() then
+            newName = ""
+        end
+        local list, err = ns.CustomLists.DuplicateList(selectedID, newName)
         if not list then
             SetStatus(err or "Could not duplicate list.", true)
             return
