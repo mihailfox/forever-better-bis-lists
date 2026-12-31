@@ -315,8 +315,11 @@ local function RefreshItemRows()
     end
 
     frame.detailTitle:SetText(list.name)
+    local raceSummary = ns.ClassProfiles.HasRaceOptions(list.class)
+        and (list.race or "Any race")
+        or "No race refinement"
     frame.detailSub:SetText(("%s  •  %s  •  %d item%s"):format(
-        ClassLabel(list.class), list.race or "Any race", #list.items,
+        ClassLabel(list.class), raceSummary, #list.items,
         #list.items == 1 and "" or "s"
     ))
     frame.itemEdit:Enable()
@@ -332,7 +335,10 @@ local function RefreshItemRows()
 
     local profile = ns.ClassProfiles.Get(list.class, list.race)
     local profileText = profile and profile.summary or "Equipment compatibility is unknown."
-    if profile and profile.warnings and profile.warnings[1] then
+    if not ns.ClassProfiles.HasRaceOptions(list.class) then
+        profileText = "No race-specific weapon proficiency differences are documented for this class. " ..
+            "Individual item restrictions may still apply."
+    elseif profile and profile.warnings and profile.warnings[1] then
         profileText = profileText .. " " .. profile.warnings[1]
     end
     frame.profileSummary:SetText(profileText)
@@ -379,8 +385,18 @@ local function RefreshPickers()
     class = class or (ns.playerClass or select(2, UnitClass("player")) or "WARRIOR")
     race = race or ""
 
+    local raceOptionsAvailable = ns.ClassProfiles.HasRaceOptions(class)
+    if not raceOptionsAvailable then
+        race = ""
+        currentRace = ""
+    else
+        race = ns.ClassProfiles.NormalizeRace(class, race) or ""
+    end
+
     frame.classPicker:SetValue(class, ClassLabel(class))
     frame.classPicker:RefreshOptions()
+    frame.raceLabel:SetShown(raceOptionsAvailable)
+    frame.racePicker:SetShown(raceOptionsAvailable)
     frame.racePicker:SetValue(race, race ~= "" and race or "Any race")
     frame.racePicker:RefreshOptions()
 end
@@ -524,7 +540,7 @@ local function Create()
     local title = Text(header, "Custom Item Lists", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 18, -12)
     title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-    local subtitle = Text(header, "User-managed collections with class and race equipment profiles.", "GameFontHighlightSmall")
+    local subtitle = Text(header, "User-managed collections with optional race-specific weapon training.", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", 19, -34)
     subtitle:SetTextColor(0.62, 0.62, 0.64)
 
@@ -680,7 +696,8 @@ local function Create()
     end)
     frame.classPicker:SetPoint("TOPLEFT", 15, -86)
 
-    local raceLabel = Text(right, "RACE REFINEMENT", "GameFontNormalSmall")
+    frame.raceLabel = Text(right, "RACE REFINEMENT · WEAPON TRAINING", "GameFontNormalSmall")
+    local raceLabel = frame.raceLabel
     raceLabel:SetPoint("TOPLEFT", 190, -67)
     raceLabel:SetTextColor(0.72, 0.72, 0.74)
     frame.racePicker = CreatePicker(right, 158, function()
@@ -771,9 +788,9 @@ local function Create()
     frame:Hide()
 
     local _, playerClass = UnitClass("player")
-    local _, playerRace = UnitRace("player")
     currentClass = playerClass or ns.playerClass or "WARRIOR"
-    currentRace = playerRace or ""
+    -- Keep race refinement neutral until the user explicitly selects one.
+    currentRace = ""
     RefreshListRows()
     RefreshPickers()
 end
