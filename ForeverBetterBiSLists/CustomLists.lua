@@ -485,9 +485,13 @@ function M.RegisterItemInfoEvent()
         local callbacks = pendingItemCallbacks[itemID]
         pendingItemCallbacks[itemID] = nil
         if callbacks then
+            local callbackError
+            if not metadata then
+                callbackError = success and "metadata unavailable" or "item not found"
+            end
             for _, callback in ipairs(callbacks) do
                 if type(callback) == "function" then
-                    pcall(callback, copy(metadata), metadata and nil or (success and "metadata unavailable" or "item not found"))
+                    pcall(callback, copy(metadata), callbackError)
                 end
             end
         end
@@ -503,8 +507,12 @@ function M.OnItemInfoReceived(itemID, success)
     local callbacks = pendingItemCallbacks[itemID]
     pendingItemCallbacks[itemID] = nil
     if callbacks then
+        local callbackError
+        if not metadata then
+            callbackError = success and "metadata unavailable" or "item not found"
+        end
         for _, callback in ipairs(callbacks) do
-            pcall(callback, copy(metadata), metadata and nil or (success and "metadata unavailable" or "item not found"))
+            pcall(callback, copy(metadata), callbackError)
         end
     end
 end
