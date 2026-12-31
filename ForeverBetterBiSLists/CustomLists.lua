@@ -374,6 +374,35 @@ function M.GetSelectedIDs()
     return result
 end
 
+-- Build a stable item-to-list index for the selected notification targets.
+-- The returned records are copies, so consumers cannot mutate SavedVariables.
+function M.BuildSelectedItemIndex()
+    local result = {}
+    if not store then return result end
+
+    local selected = ns.db and ns.db.alerts and ns.db.alerts.customListIDs or {}
+    for _, id in ipairs(store.order) do
+        local list = store.byID[id]
+        if list and selected[id] == true then
+            for _, entry in ipairs(list.items) do
+                local memberships = result[entry.itemID]
+                if not memberships then
+                    memberships = {}
+                    result[entry.itemID] = memberships
+                end
+                memberships[#memberships + 1] = {
+                    id = list.id,
+                    name = list.name,
+                    class = list.class,
+                    race = list.race,
+                    note = entry.note,
+                }
+            end
+        end
+    end
+    return result
+end
+
 function M.GetListsContainingItem(input, selectedOnly)
     local itemID = M.ParseItemID(input)
     if not itemID or not store then return {} end
