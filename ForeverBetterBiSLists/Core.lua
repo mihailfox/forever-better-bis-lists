@@ -403,6 +403,10 @@ init:SetScript("OnEvent",function()
   ForeverBetterBiSListsDB = type(legacyDB) == "table" and legacyDB or {}
  end
  local db=ForeverBetterBiSListsDB; ns.db=db; InitDB(db)
+ if ns.CustomLists and ns.CustomLists.Initialize then
+  local ok,err=ns.CustomLists.Initialize(db)
+  if not ok and db.debug then print("|cffffd100BiS Lists|r custom lists:",err) end
+ end
  if type(db.spec)~="table" then db.spec={} end
  if type(db.slot)~="table" then db.slot={} end
  local phaseKnown=false; for _,p in ipairs(ns.PHASES) do if p.id==db.phase then phaseKnown=true end end
