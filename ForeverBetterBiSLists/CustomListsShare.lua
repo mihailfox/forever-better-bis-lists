@@ -165,8 +165,8 @@ local function finishIncoming(transferID, transfer)
         notify("Received list could not be imported: " .. tostring(parseError), true)
         return
     end
-    if parsed.name ~= transfer.listName then
-        sendReply(transfer.sender, "K|" .. transferID .. "|ERR|" .. encode("list name did not match the offer"))
+    if parsed.name ~= transfer.listName or #parsed.items ~= transfer.itemCount then
+        sendReply(transfer.sender, "K|" .. transferID .. "|ERR|" .. encode("list metadata did not match the offer"))
         pendingIncoming[transferID] = nil
         notify("Received list did not match its share offer.", true)
         return
@@ -431,14 +431,15 @@ if type(CreateFrame) == "function" then
             queue = {}
             return
         end
-        local sent, sendError = sendPacket(outgoing.target, packet)
+        local target = outgoing.target
+        local sent, sendError = sendPacket(target, packet)
         if not sent then
             queue = {}
             outgoing = nil
             notify("List transfer stopped: " .. tostring(sendError), true)
-        else
+        elseif outgoing then
             outgoing.created = now()
-            if #queue == 0 and outgoing then
+            if #queue == 0 then
                 outgoing.status = "awaiting-confirmation"
                 notify("List data sent. Waiting for the recipient's confirmation.")
             end
