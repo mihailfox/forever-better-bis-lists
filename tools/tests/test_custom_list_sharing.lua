@@ -27,6 +27,7 @@ CreateFrame = function()
     function frame:SetScript(script, callback)
         self.scripts[script] = callback
     end
+    createdFrames[#createdFrames + 1] = frame
     return frame
 end
 
