@@ -1,6 +1,6 @@
 -- Class equipment profiles for WoW: Forever.
--- Statuses: available, trainable, level_gated, talent_gated, race_dependent,
--- unsupported, unknown.
+-- Statuses: available, trainable, level_gated, talent_gated,
+-- character_dependent, unsupported, unknown.
 --
 -- Reference data checked against Wowhead's Forever Weapon Trainer & Skill Guide
 -- (updated 2026-11-19), class pages, and the Forever armor proficiency spell pages.
