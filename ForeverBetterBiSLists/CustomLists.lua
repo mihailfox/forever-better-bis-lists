@@ -389,8 +389,7 @@ function M.SetItemNote(id, input, note)
     local itemID, err = M.ParseItemID(input)
     if not itemID then return false, err end
 
-    note = trim(note or "")
-    if #note > MAX_NOTE_LENGTH then note = note:sub(1, MAX_NOTE_LENGTH) end
+    note = normalizedNote(note)
     for _, entry in ipairs(list.items) do
         if entry.itemID == itemID then
             entry.note = note ~= "" and note or nil
