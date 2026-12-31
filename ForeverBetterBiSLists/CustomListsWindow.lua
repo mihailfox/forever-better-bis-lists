@@ -15,7 +15,7 @@ local listRows, itemRows = {}, {}
 local requestedItems = {}
 local failedItems = {}
 local itemMetadata = {}
-local currentClass, currentRace
+local currentClass, currentFaction
 local deleteConfirm = false
 
 local function Fill(parent, layer, r, g, b, a)
@@ -71,12 +71,11 @@ local function ClassOptions()
     return result
 end
 
-local function RaceOptions(class)
-    local result = { { value = "", label = "Any race" } }
-    for _, race in ipairs(ns.ClassProfiles.GetRaceOptions(class)) do
-        result[#result + 1] = { value = race, label = race }
-    end
-    return result
+local function FactionOptions()
+    return {
+        { value = "Alliance", label = "Alliance" },
+        { value = "Horde", label = "Horde" },
+    }
 end
 
 local function CreatePicker(parent, width, optionsProvider, onSelect)
@@ -195,7 +194,7 @@ local STATUS = {
     trainable = { "Trainable", "66bbff" },
     level_gated = { "Level gated", "ffcc66" },
     talent_gated = { "Talent required", "ffcc66" },
-    race_dependent = { "Race dependent", "ffcc66" },
+    character_dependent = { "Varies by character", "ffcc66" },
     unsupported = { "Not usable", "ff6666" },
     unknown = { "Unknown", "aaaaaa" },
 }
@@ -229,7 +228,7 @@ local function ItemDisplay(itemID, list)
             "unknown", nil
     end
 
-    local status = ns.ClassProfiles.EvaluateItem(list.class, list.race, metadata)
+    local status = ns.ClassProfiles.EvaluateItem(list.class, list.faction, metadata)
     return metadata.name or ("Item " .. tostring(itemID)),
         metadata.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
         status or "unknown", metadata.quality
@@ -300,18 +299,16 @@ local function RefreshItemRows()
     local list = selectedID and ns.CustomLists.GetList(selectedID)
     if not list then
         local class = currentClass or (ns.playerClass or select(2, UnitClass("player")) or "WARRIOR")
-        local raceApplicable = ns.ClassProfiles.HasRaceOptions(class)
-        local profile = ns.ClassProfiles.Get(class, raceApplicable and currentRace or nil)
+        local profile = ns.ClassProfiles.Get(class, currentFaction)
         frame.detailTitle:SetText("Create a custom list")
         frame.detailSub:SetText(("New list  •  %s  •  %s"):format(
-            ClassLabel(class), raceApplicable and (currentRace ~= "" and currentRace or "Any race")
-                or "No race refinement"
+            ClassLabel(class), currentFaction or "Faction unavailable"
         ))
         frame.profileSummary:SetText(profile and profile.summary or
             "No equipment compatibility profile is available.")
         frame.classPicker:Show()
-        frame.raceLabel:SetShown(raceApplicable)
-        frame.racePicker:SetShown(raceApplicable)
+        frame.factionLabel:Show()
+        frame.factionPicker:Show()
         frame.itemEdit:Disable()
         frame.noteEdit:Disable()
         frame.addButton:Disable()
@@ -323,11 +320,8 @@ local function RefreshItemRows()
     end
 
     frame.detailTitle:SetText(list.name)
-    local raceSummary = ns.ClassProfiles.HasRaceOptions(list.class)
-        and (list.race or "Any race")
-        or "No race refinement"
     frame.detailSub:SetText(("%s  •  %s  •  %d item%s"):format(
-        ClassLabel(list.class), raceSummary, #list.items,
+        ClassLabel(list.class), list.faction or "Unknown faction", #list.items,
         #list.items == 1 and "" or "s"
     ))
     frame.itemEdit:Enable()
@@ -335,20 +329,14 @@ local function RefreshItemRows()
     frame.addButton:Enable()
 
     currentClass = list.class
-    currentRace = list.race or ""
+    currentFaction = list.faction or currentFaction
     frame.classPicker:SetValue(currentClass, ClassLabel(currentClass))
     frame.classPicker:RefreshOptions()
-    frame.racePicker:SetValue(currentRace, currentRace ~= "" and currentRace or "Any race")
-    frame.racePicker:RefreshOptions()
+    frame.factionPicker:SetValue(currentFaction, currentFaction or "Select faction")
+    frame.factionPicker:RefreshOptions()
 
-    local profile = ns.ClassProfiles.Get(list.class, list.race)
+    local profile = ns.ClassProfiles.Get(list.class, list.faction)
     local profileText = profile and profile.summary or "Equipment compatibility is unknown."
-    if not ns.ClassProfiles.HasRaceOptions(list.class) then
-        profileText = "No race-specific weapon proficiency differences are documented for this class. " ..
-            "Individual item restrictions may still apply."
-    elseif profile and profile.warnings and profile.warnings[1] then
-        profileText = profileText .. " " .. profile.warnings[1]
-    end
     frame.profileSummary:SetText(profileText)
 
     local maxOffset = math.max(0, #list.items - ITEM_ROWS)
@@ -389,24 +377,19 @@ end
 local function RefreshPickers()
     local list = selectedID and ns.CustomLists.GetList(selectedID)
     local class = list and list.class or currentClass
-    local race = list and (list.race or "") or currentRace or ""
+    local faction = list and list.faction or currentFaction
     class = class or (ns.playerClass or select(2, UnitClass("player")) or "WARRIOR")
-    race = race or ""
+    faction = ns.ClassProfiles.NormalizeFaction(faction)
+        or ns.ClassProfiles.GetCurrentFaction() or "Alliance"
 
-    local raceOptionsAvailable = ns.ClassProfiles.HasRaceOptions(class)
-    if not raceOptionsAvailable then
-        race = ""
-        currentRace = ""
-    else
-        race = ns.ClassProfiles.NormalizeRace(class, race) or ""
-    end
-
+    currentClass = class
+    currentFaction = faction
     frame.classPicker:SetValue(class, ClassLabel(class))
     frame.classPicker:RefreshOptions()
-    frame.raceLabel:SetShown(raceOptionsAvailable)
-    frame.racePicker:SetShown(raceOptionsAvailable)
-    frame.racePicker:SetValue(race, race ~= "" and race or "Any race")
-    frame.racePicker:RefreshOptions()
+    frame.factionLabel:Show()
+    frame.factionPicker:Show()
+    frame.factionPicker:SetValue(faction, faction)
+    frame.factionPicker:RefreshOptions()
 end
 
 local function Refresh()
@@ -548,7 +531,7 @@ local function Create()
     local title = Text(header, "Custom Item Lists", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 18, -12)
     title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-    local subtitle = Text(header, "User-managed collections with optional race-specific weapon training.", "GameFontHighlightSmall")
+    local subtitle = Text(header, "User-managed collections with faction-aware equipment profiles.", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", 19, -34)
     subtitle:SetTextColor(0.62, 0.62, 0.64)
 
@@ -606,7 +589,7 @@ local function Create()
 
     frame.createButton = Button(left, "New List", 96, function()
         local name = frame.nameEdit:GetText()
-        local list, err = ns.CustomLists.CreateList(name, currentClass, currentRace)
+        local list, err = ns.CustomLists.CreateList(name, currentClass, currentFaction)
         if not list then
             SetStatus(err or "Could not create list.", true)
             return
@@ -695,30 +678,26 @@ local function Create()
     classLabel:SetTextColor(0.72, 0.72, 0.74)
     frame.classPicker = CreatePicker(right, 158, ClassOptions, function(class)
         currentClass = class
-        currentRace = ""
         if selectedID then
-            local ok, err = ns.CustomLists.SetListProfile(selectedID, currentClass, currentRace)
+            local ok, err = ns.CustomLists.SetListProfile(selectedID, currentClass, currentFaction)
             if not ok then SetStatus(err, true) end
         end
         Refresh()
     end)
     frame.classPicker:SetPoint("TOPLEFT", 15, -86)
 
-    frame.raceLabel = Text(right, "RACE REFINEMENT · WEAPON TRAINING", "GameFontNormalSmall")
-    local raceLabel = frame.raceLabel
-    raceLabel:SetPoint("TOPLEFT", 190, -67)
-    raceLabel:SetTextColor(0.72, 0.72, 0.74)
-    frame.racePicker = CreatePicker(right, 158, function()
-        return RaceOptions(currentClass)
-    end, function(race)
-        currentRace = race
+    frame.factionLabel = Text(right, "FACTION", "GameFontNormalSmall")
+    frame.factionLabel:SetPoint("TOPLEFT", 190, -67)
+    frame.factionLabel:SetTextColor(0.72, 0.72, 0.74)
+    frame.factionPicker = CreatePicker(right, 158, FactionOptions, function(faction)
+        currentFaction = faction
         if selectedID then
-            local ok, err = ns.CustomLists.SetListProfile(selectedID, currentClass, currentRace)
+            local ok, err = ns.CustomLists.SetListProfile(selectedID, currentClass, currentFaction)
             if not ok then SetStatus(err, true) end
         end
         Refresh()
     end)
-    frame.racePicker:SetPoint("TOPLEFT", 189, -86)
+    frame.factionPicker:SetPoint("TOPLEFT", 189, -86)
     frame.profileSummary = Text(right, "", "GameFontDisableSmall")
     frame.profileSummary:SetPoint("TOPLEFT", 16, -118)
     frame.profileSummary:SetWidth(650)
@@ -790,15 +769,15 @@ local function Create()
     frame:SetScript("OnShow", Refresh)
     frame:SetScript("OnHide", function()
         frame.classPicker.menu:Hide()
-        frame.racePicker.menu:Hide()
+        frame.factionPicker.menu:Hide()
         GameTooltip:Hide()
     end)
     frame:Hide()
 
     local _, playerClass = UnitClass("player")
     currentClass = playerClass or ns.playerClass or "WARRIOR"
-    -- Keep race refinement neutral until the user explicitly selects one.
-    currentRace = ""
+    -- Preselect the active character faction; users can override it for alternate characters.
+    currentFaction = ns.ClassProfiles.GetCurrentFaction() or "Alliance"
     RefreshListRows()
     RefreshPickers()
 end
