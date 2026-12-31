@@ -247,8 +247,11 @@ local function AlertMatches(id)
  local customRows=ns.customListAlertIndex and ns.customListAlertIndex[id] or {}
  if #rows==0 and #customRows==0 then return end
 
- local metadata=ns.CustomLists and ns.CustomLists.ResolveItem(id) or nil
  local item=ns.data.items[id]
+ local metadata
+ if not item and #customRows>0 and ns.CustomLists then
+  metadata=ns.CustomLists.ResolveItem(id)
+ end
  local name=(item and item.n) or (metadata and metadata.name) or ("Item "..id)
  local matches,seen={},{}
  for _,e in ipairs(rows) do
