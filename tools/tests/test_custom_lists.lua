@@ -319,4 +319,64 @@ check(lists.Initialize(db) == true, "reinitialization failed")
 check(lists.GetList("custom-000001") ~= nil, "existing list did not survive reinitialization")
 check(lists.GetList(copied.id) ~= nil, "duplicated list did not survive reinitialization")
 
+-- Search supports direct IDs and partial item names from the bundled guide index
+-- and metadata already cached by the game client.
+ns.data = {
+    items = {
+        [22397] = { n = "Idol of Rejuvenation", q = 3, i = "inv_misc_idol_02" },
+        [22398] = { n = "Idol of Night", q = 3, i = "inv_misc_idol_01" },
+    },
+}
+local searchByName = lists.SearchItems("idol", 20)
+check(#searchByName == 2, "partial name search should return matching bundled items")
+check(searchByName[1].name:lower():find("idol", 1, true) ~= nil,
+    "name search should return item display names")
+local exactName = lists.SearchItems("Idol of Rejuvenation", 20)
+check(#exactName == 1 and exactName[1].itemID == 22397 and exactName[1].exact,
+    "exact name search should prioritize the exact bundled item")
+local byID = lists.SearchItems("22397", 20)
+check(#byID == 1 and byID[1].itemID == 22397,
+    "numeric search should return the requested item ID")
+local cachedName = lists.SearchItems("Test Bow", 20)
+check(#cachedName == 1 and cachedName[1].itemID == 1234,
+    "name search should also include item metadata already cached by the client")
+local tooShort, tooShortError = lists.SearchItems("x", 20)
+check(#tooShort == 0 and tooShortError ~= nil,
+    "one-character names should not trigger a broad item scan")
+
+-- Portable import/export preserves list metadata, item order, IDs and notes.
+check(lists.SetItemNote(created.id, 22397, "note | with: delimiters and 100% value") == true,
+    "could not set an export test note")
+local exported, exportError = lists.ExportList(created.id)
+check(type(exported) == "string" and exportError == nil,
+    "custom list should export to a portable text string")
+check(exported:find("%%7C") ~= nil and exported:find("%%3A") ~= nil
+    and exported:find("%%25") ~= nil,
+    "export text should safely encode delimiters and percent signs")
+local parsedExport, parseError = lists.ParseExport(exported)
+check(parsedExport ~= nil and parseError == nil,
+    "valid export text should parse: " .. tostring(parseError))
+check(parsedExport.name == "Raid Utility" and parsedExport.class == "DRUID"
+    and parsedExport.faction == "Alliance",
+    "portable export should preserve list name, class and faction")
+check(parsedExport.items[1].note == "note | with: delimiters and 100% value",
+    "portable export should preserve arbitrary note text")
+local imported, importError = lists.ImportList(exported)
+check(imported ~= nil, "valid list import failed: " .. tostring(importError))
+check(imported.name == "Raid Utility (Imported)" and imported.class == "DRUID"
+    and imported.faction == "Alliance" and #imported.items == 1,
+    "import should create a non-overwriting copy with the original profile")
+check(imported.items[1].itemID == 22397
+    and imported.items[1].note == "note | with: delimiters and 100% value",
+    "import should preserve item IDs and notes")
+local importedAgain = assert(lists.ImportList(exported))
+check(importedAgain.name == "Raid Utility (Imported 2)",
+    "repeated imports should generate unique names instead of overwriting lists")
+check(lists.ParseExport("return os.execute('bad')") == nil,
+    "import parser must reject executable Lua content")
+check(lists.ParseExport(exported .. "|I:22397:duplicate") == nil,
+    "import parser must reject duplicate item IDs")
+check(lists.ParseExport(exported:sub(1, #exported - 1) .. "%") == nil,
+    "import parser must reject malformed percent escapes")
+
 print("Custom list data foundation tests passed.")
