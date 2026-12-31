@@ -9,7 +9,7 @@ local PREFIX = "FBISL"
 local CHUNK_SIZE = 220
 local SEND_INTERVAL = 1.10
 local MAX_TRANSFER_BYTES = 32768
-local MAX_CHUNKS = math.ceil(MAX_TRANSFER_BYTES / (CHUNK_SIZE - 3))
+local MAX_CHUNKS = math.ceil(MAX_TRANSFER_BYTES / (CHUNK_SIZE - 4))
 local TIMEOUT_SECONDS = 180
 
 local pendingIncoming = {}
@@ -370,7 +370,7 @@ function M.OnAddonMessage(prefix, message, channel, sender)
             or not total or total < 1 or total > MAX_CHUNKS
             or not itemCount or itemCount < 0 or itemCount > 500
             or total < math.ceil(bytes / CHUNK_SIZE)
-            or total > math.ceil(bytes / (CHUNK_SIZE - 3))
+            or total > math.ceil(bytes / (CHUNK_SIZE - 4))
             or not listName or listName == "" or #listName > 48 then
             return
         end
