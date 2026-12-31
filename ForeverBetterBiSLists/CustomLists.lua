@@ -34,22 +34,33 @@ local function refreshTargetIndexes()
     end
 end
 
+local function utf8SequenceLength(lead)
+    if not lead then return nil end
+    if lead >= 0xC2 and lead <= 0xDF then return 2 end
+    if lead >= 0xE0 and lead <= 0xEF then return 3 end
+    if lead >= 0xF0 and lead <= 0xF4 then return 4 end
+    return nil
+end
+
 local function truncateUTF8(value, maxBytes)
     if #value <= maxBytes then return value end
 
     local last = maxBytes
     local byte = value:byte(last)
     if byte and byte >= 0x80 and byte <= 0xBF then
-        while last > 0 do
-            byte = value:byte(last)
+        local cursor = last
+        while cursor > 0 do
+            byte = value:byte(cursor)
             if not byte or byte < 0x80 or byte > 0xBF then break end
-            last = last - 1
+            cursor = cursor - 1
         end
-        byte = last > 0 and value:byte(last) or nil
-        if byte and byte >= 0xC2 and byte <= 0xF4 then
-            last = last - 1
+        local lead = cursor > 0 and value:byte(cursor) or nil
+        local expectedLength = utf8SequenceLength(lead)
+        if expectedLength and cursor + expectedLength - 1 > last then
+            last = cursor - 1
         end
-    elseif byte and byte >= 0xC2 and byte <= 0xF4 then
+    elseif utf8SequenceLength(byte) then
+        -- The byte limit ends on a leading byte with continuation bytes beyond it.
         last = last - 1
     end
     return value:sub(1, last)
