@@ -224,6 +224,7 @@ local function AddLines(tooltip,data)
  for _,membership in ipairs((ns.customTooltipIndex and ns.customTooltipIndex[id]) or {}) do
   local listName=tostring(membership.name or "Custom list"):gsub("|","||")
   local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
+  if membership.race and membership.race~="" then className=className.." / "..membership.race end
   local line=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
   if membership.note and membership.note~="" then
    line=line.." - "..tostring(membership.note):gsub("|","||")
@@ -262,6 +263,7 @@ local function AlertMatches(id)
  for _,membership in ipairs(customRows) do
   local listName=tostring(membership.name or "Custom list"):gsub("|","||")
   local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
+  if membership.race and membership.race~="" then className=className.." / "..membership.race end
   local label=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
   if membership.note and membership.note~="" then
    label=label.." - "..tostring(membership.note):gsub("|","||")
