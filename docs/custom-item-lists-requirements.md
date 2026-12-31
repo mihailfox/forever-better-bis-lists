@@ -195,6 +195,7 @@ Requirements:
 - Keep list definitions account-wide in the existing account SavedVariables, consistent with the addon database. Character-specific window/spec state remains separate.
 - Validate the schema on login and migrate older/missing values safely.
 - Ignore or clean invalid notification references without breaking addon startup.
+- Migrate schema-v1 race refinements to factions where the old race has an unambiguous faction. Skyborne entries inherit the active character's faction because Skyborne characters may join either faction. Remove the legacy race field after migration.
 - Renaming a list must not break notification selections.
 - Deleting a list must clean up its notification references.
 
