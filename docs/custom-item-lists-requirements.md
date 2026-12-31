@@ -215,7 +215,7 @@ A custom list should be a separate data source, not a synthetic BiS specializati
 
 The feature is complete when all of the following hold:
 
-1. A user can create multiple named lists and assign each one a class.
+1. A user can create multiple named lists and assign each one a class and faction.
 2. Selecting a class displays its supported armor, weapon, off-hand and relic categories.
 3. Druid profiles identify Idols, Paladin profiles identify Librams, and Shaman profiles identify Totems as class relics rather than ordinary ranged weapons.
 4. Hunter profiles include the appropriate ranged weapon categories.
