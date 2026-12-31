@@ -1012,7 +1012,7 @@ local function CreatePanel()
     y = y + CreateHeader(
         content,
         "Forever Better BiS Lists",
-        "Configure tooltip highlights, item notifications and the class specializations monitored for BiS upgrades."
+        "Configure BiS and custom-list tooltip highlights, item notifications and independent alert targets."
     )
 
     local card = BuildColorCard(content, y)
