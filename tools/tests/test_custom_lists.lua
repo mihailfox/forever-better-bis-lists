@@ -33,6 +33,11 @@ loadModule("ForeverBetterBiSLists/CustomLists.lua")
 local profiles = ns.ClassProfiles
 local lists = ns.CustomLists
 
+local targetIndexRefreshes = 0
+ns.BuildAlertIndex = function()
+    targetIndexRefreshes = targetIndexRefreshes + 1
+end
+
 -- All nine supported classes must have a usable baseline profile.
 local classOrder = profiles.GetClassOrder()
 check(#classOrder == 9, "expected profiles for all nine classes")
@@ -193,7 +198,10 @@ check(lists.RemoveItem(created.id, "item:22400") == true, "item removal failed")
 
 local copied = lists.DuplicateList(created.id, "Raid Utility Copy")
 check(copied and #copied.items == 1 and copied.class == "DRUID", "list duplication failed")
+local refreshBeforeSelection = targetIndexRefreshes
 check(lists.SetNotificationEnabled(created.id, true) == true, "notification selection failed")
+check(targetIndexRefreshes > refreshBeforeSelection,
+    "selected notification changes should rebuild alert and tooltip indexes")
 check(lists.IsNotificationEnabled(created.id) == true, "notification selection was not saved")
 check(#lists.GetSelectedIDs() == 2,
     "legacy and newly selected list IDs should both be returned in list order")
@@ -215,6 +223,8 @@ check(lists.RenameList(created.id, "Renamed Utility") == true, "list rename fail
 check(lists.GetList(created.id).name == "Renamed Utility", "rename was not persisted")
 check(lists.DeleteList(created.id) == true, "list deletion failed")
 check(lists.IsNotificationEnabled(created.id) == false, "deleting a list must clear notification selection")
+check(targetIndexRefreshes > refreshBeforeSelection,
+    "deleting a selected list should rebuild alert and tooltip indexes")
 
 -- Metadata that is not cached must return pending, then notify its callback on load.
 local callbackMetadata, callbackError
