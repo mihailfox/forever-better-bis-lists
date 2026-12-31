@@ -314,6 +314,7 @@ local function RefreshItemRows()
         frame.itemEdit:Disable()
         frame.noteEdit:Disable()
         frame.addButton:Disable()
+        frame.findButton:Disable()
         for index = 1, ITEM_ROWS do
             itemRows[index]:Hide()
         end
@@ -329,6 +330,7 @@ local function RefreshItemRows()
     frame.itemEdit:Enable()
     frame.noteEdit:Enable()
     frame.addButton:Enable()
+    frame.findButton:Enable()
 
     currentClass = list.class
     currentFaction = list.faction or currentFaction
