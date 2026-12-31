@@ -298,7 +298,7 @@ local function AlertMatches(id)
  for _,membership in ipairs(customRows) do
   local listName=tostring(membership.name or "Custom list"):gsub("|","||")
   local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
-  if membership.race and membership.race~="" then className=className.." / "..membership.race end
+  if membership.faction and membership.faction~="" then className=className.." / "..membership.faction end
   local label=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
   if membership.resultName then
    label=label.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
