@@ -199,6 +199,36 @@ Requirements:
 - Renaming a list must not break notification selections.
 - Deleting a list must clean up its notification references.
 
+
+### 5.1 Import, export, sharing and item search
+
+**Portable import/export**
+
+- Export one list as a versioned plain-text string beginning with `FBISL:1`.
+- Include list name, class, faction, ordered item IDs and notes. Do not export volatile item metadata or notification-target settings.
+- Percent-encode free-text fields so the format is safe to paste into an edit box, whisper outside the addon, Discord or another text channel.
+- Parse the format as data only. Never use `loadstring`, Lua table evaluation or executable import payloads.
+- Import creates a new list; it never replaces an existing list. If the class already has a list with the same name, append an Imported suffix and a sequence number.
+- Validate the format version, class, faction, item IDs, duplicate IDs, note lengths and payload size before creating the list.
+
+**In-game sharing**
+
+- Add a Share action that sends a private addon-message offer to a named player using the `WHISPER` addon channel.
+- The receiver must have this addon installed and enabled. The receiver sees the sender, list name and item count, then explicitly accepts or declines.
+- Only after acceptance, send the export payload in ordered chunks. Each message must remain below the game's 255-byte addon-message limit; use a conservative send interval to respect per-prefix throttling.
+- Include a transfer ID, expected byte length, checksum and chunk count. Do not import until all chunks arrive and the reconstructed payload passes validation.
+- Never overwrite a list on receipt. Import as a separate list and acknowledge success or failure to the sender.
+- Expire stalled offers/transfers and limit pending offers. Sharing is a convenience transport for list data, not a way to execute remote code.
+- Keep manual text Export/Import as a fallback. It also works when the other player does not have the addon, or when the account cannot send addon messages.
+
+**Item search**
+
+- Support direct item IDs and pasted item hyperlinks.
+- Support partial name search over the addon’s bundled BiS item index and item metadata already cached by the game client. Use the client’s exact-name-to-ID item APIs when a name is already known to the client.
+- Resolve selected IDs through the existing asynchronous item metadata resolver.
+- The game client does not expose an enumerable, complete item catalogue to addons. Do not label this local search as a search of every item in WoW. An arbitrary item remains addable by its numeric ID or hyperlink even when it is absent from the bundled name index.
+
+
 ## 6. Internal architecture
 
 Keep responsibilities separated:
@@ -271,5 +301,8 @@ The profile definitions should be checked against WoW: Forever information, not 
 - [WoW: Forever — Paladin class page](https://www.wowhead.com/forever/class=2/paladin) — Libram relics and armor proficiencies.
 - [WoW: Forever — Shaman class page](https://www.wowhead.com/forever/class=7/shaman) — Totem relics and armor proficiencies.
 - [Blizzard — Return to Azeroth in World of Warcraft: Forever](https://news.blizzard.com/en-us/article/24315643/return-to-azeroth-in-world-of-warcraft-forever) — current playable class/faction combinations and Skyborne faction choice.
+- [WoW API — C_ChatInfo.SendAddonMessage](https://warcraft.wiki.gg/wiki/API:C_ChatInfo.SendAddonMessage) — addon whisper channel, 255-byte message limit and per-prefix throttling.
+- [WoW API — SendAddonMessage changes](https://warcraft.wiki.gg/wiki/API:SendAddonMessage) — Forever 1.60.1 restriction on trial and veteran accounts sending addon messages.
+- [WoW API — C_Item.GetItemInfoInstant](https://warcraft.wiki.gg/wiki/API:C_Item.GetItemInfoInstant) and [C_Item.GetItemInfo](https://warcraft.wiki.gg/wiki/API:C_Item.GetItemInfo) — item lookup inputs and cache-dependent name resolution.
 
 The reference pages are starting points for verification. The final profiles should be reviewed against the current WoW: Forever class/faction/trainer behavior before they are treated as authoritative.
