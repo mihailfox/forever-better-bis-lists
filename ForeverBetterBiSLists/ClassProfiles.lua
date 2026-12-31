@@ -33,30 +33,6 @@ local function weaponSet(available, trainable, talentGated)
     return result
 end
 
-local function setOf(source)
-    local result = {}
-    for key, value in pairs(source or {}) do
-        result[key] = value
-    end
-    return result
-end
-
-local function applyWeaponOverrides(base, overrides)
-    local result = setOf(base)
-    for key, status in pairs(overrides or {}) do
-        result[key] = status
-    end
-    return result
-end
-
-local function characterOverride(available, trainable, unsupported)
-    local result = {}
-    for _, key in ipairs(available or {}) do result[key] = "available" end
-    for _, key in ipairs(trainable or {}) do result[key] = "trainable" end
-    for _, key in ipairs(unsupported or {}) do result[key] = "unsupported" end
-    return result
-end
-
 local ARMOR_ALL = { head = "available", neck = "available", shoulders = "available",
     back = "available", chest = "available", wrist = "available", hands = "available",
     waist = "available", legs = "available", feet = "available", rings = "available",
@@ -77,46 +53,6 @@ local PROFILES = {
             "polearms", "staves", "thrown",
             "two_hand_axes", "two_hand_maces", "two_hand_swords",
         }),
-        characterOverrides = {
-            Human = characterOverride({ "one_hand_axes", "one_hand_maces", "one_hand_swords" }, {
-                "bows", "crossbows", "daggers", "fist_weapons", "guns", "polearms",
-                "staves", "thrown", "two_hand_axes", "two_hand_maces", "two_hand_swords",
-            }),
-            Dwarf = characterOverride({ "one_hand_axes", "one_hand_maces", "two_hand_axes" }, {
-                "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
-                "polearms", "staves", "thrown", "two_hand_maces", "two_hand_swords",
-            }),
-            ["Night Elf"] = characterOverride({ "daggers", "one_hand_maces", "one_hand_swords" }, {
-                "bows", "crossbows", "fist_weapons", "guns", "one_hand_axes", "polearms",
-                "staves", "thrown", "two_hand_axes", "two_hand_maces", "two_hand_swords",
-            }),
-            Gnome = characterOverride({ "daggers", "one_hand_maces", "one_hand_swords" }, {
-                "bows", "crossbows", "fist_weapons", "guns", "one_hand_axes", "polearms",
-                "staves", "thrown", "two_hand_axes", "two_hand_maces", "two_hand_swords",
-            }),
-            Orc = characterOverride({ "one_hand_axes", "one_hand_swords", "two_hand_axes" }, {
-                "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_maces",
-                "polearms", "staves", "thrown", "two_hand_maces", "two_hand_swords",
-            }),
-            Undead = characterOverride({ "one_hand_axes", "one_hand_swords", "two_hand_swords" }, {
-                "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_maces",
-                "polearms", "staves", "thrown", "two_hand_axes", "two_hand_maces",
-            }),
-            Tauren = characterOverride({ "one_hand_axes", "one_hand_maces", "two_hand_maces" }, {
-                "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
-                "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
-            }),
-            Troll = characterOverride({ "daggers", "one_hand_axes", "thrown" }, {
-                "bows", "crossbows", "fist_weapons", "guns", "one_hand_maces",
-                "one_hand_swords", "polearms", "staves", "two_hand_axes",
-                "two_hand_maces", "two_hand_swords",
-            }),
-            Skyborne = characterOverride({}, {
-                "bows", "crossbows", "fist_weapons", "guns", "polearms", "staves",
-                "two_hand_maces", "two_hand_swords",
-            }, { "daggers", "one_hand_axes", "one_hand_maces", "one_hand_swords",
-                "thrown", "two_hand_axes" }),
-        },
         offhand = {
             shield = { status = "available" },
             holdable = { status = "unknown", note = "Verify individual item restrictions." },
@@ -152,36 +88,6 @@ local PROFILES = {
             "one_hand_axes", "one_hand_swords", "polearms", "staves", "thrown",
             "two_hand_axes", "two_hand_swords",
         }),
-        characterOverrides = {
-            Human = characterOverride({}, {
-                "crossbows", "fist_weapons", "one_hand_swords", "polearms", "staves",
-                "thrown", "two_hand_axes", "two_hand_swords",
-            }, { "bows", "daggers", "guns", "one_hand_axes" }),
-            Dwarf = characterOverride({ "guns", "one_hand_axes" }, {
-                "bows", "crossbows", "daggers", "fist_weapons", "one_hand_swords",
-                "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
-            }),
-            ["Night Elf"] = characterOverride({ "bows", "daggers" }, {
-                "crossbows", "fist_weapons", "guns", "one_hand_axes", "one_hand_swords",
-                "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
-            }),
-            Orc = characterOverride({ "bows", "one_hand_axes" }, {
-                "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
-                "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
-            }),
-            Tauren = characterOverride({ "guns", "one_hand_axes" }, {
-                "bows", "crossbows", "daggers", "fist_weapons", "one_hand_swords",
-                "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
-            }),
-            Troll = characterOverride({ "bows", "one_hand_axes" }, {
-                "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
-                "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
-            }),
-            Skyborne = characterOverride({}, {
-                "crossbows", "fist_weapons", "one_hand_swords", "polearms",
-                "staves", "thrown", "two_hand_axes", "two_hand_swords",
-            }, { "bows", "daggers", "guns", "one_hand_axes" }),
-        },
         offhand = {
             shield = { status = "unsupported" },
             holdable = { status = "unknown", note = "Verify individual item restrictions." },
@@ -268,17 +174,6 @@ local PROFILES = {
         weapons = weaponSet({ "staves" }, {
             "daggers", "fist_weapons", "one_hand_maces", "two_hand_maces", "polearms",
         }),
-        characterOverrides = {
-            ["Night Elf"] = characterOverride({ "daggers", "staves" }, {
-                "fist_weapons", "one_hand_maces", "two_hand_maces", "polearms",
-            }),
-            Tauren = characterOverride({ "one_hand_maces", "staves" }, {
-                "daggers", "fist_weapons", "two_hand_maces", "polearms",
-            }),
-            Skyborne = characterOverride({ "staves" }, {
-                "fist_weapons", "two_hand_maces", "polearms",
-            }, { "daggers", "one_hand_maces" }),
-        },
         offhand = {
             shield = { status = "unsupported" },
             holdable = { status = "available" },
@@ -301,21 +196,51 @@ local function clone(value)
     return result
 end
 
--- The profile editor is faction-based. These character variants are used only
--- internally to calculate a conservative faction-level weapon summary. The UI,
--- SavedVariables and public profile API never ask the user to select a race.
-local FACTION_CHARACTERS = {
+-- Faction profiles are intentionally conservative. "character_dependent" means
+-- the source class/faction matrix contains mixed access within that faction; without
+-- a character-level selector, the designer must not mark the category universally usable.
+local FACTION_WEAPONS = {
     WARRIOR = {
-        Alliance = { "Human", "Dwarf", "Night Elf", "Gnome", "Skyborne" },
-        Horde = { "Orc", "Undead", "Tauren", "Troll", "Skyborne" },
+        Alliance = {
+            daggers = "character_dependent",
+            thrown = "character_dependent",
+            one_hand_axes = "character_dependent",
+            one_hand_maces = "character_dependent",
+            one_hand_swords = "character_dependent",
+            two_hand_axes = "character_dependent",
+        },
+        Horde = {
+            daggers = "character_dependent",
+            thrown = "character_dependent",
+            one_hand_axes = "character_dependent",
+            one_hand_maces = "character_dependent",
+            one_hand_swords = "character_dependent",
+            two_hand_axes = "character_dependent",
+        },
     },
     HUNTER = {
-        Alliance = { "Human", "Dwarf", "Night Elf", "Skyborne" },
-        Horde = { "Orc", "Tauren", "Troll", "Skyborne" },
+        Alliance = {
+            bows = "character_dependent",
+            guns = "character_dependent",
+            daggers = "character_dependent",
+            one_hand_axes = "character_dependent",
+        },
+        Horde = {
+            bows = "character_dependent",
+            guns = "character_dependent",
+            daggers = "character_dependent",
+            one_hand_axes = "character_dependent",
+        },
     },
     DRUID = {
-        Alliance = { "Night Elf", "Skyborne" },
-        Horde = { "Tauren", "Skyborne" },
+        Alliance = {
+            daggers = "character_dependent",
+            one_hand_maces = "character_dependent",
+        },
+        Horde = {
+            daggers = "character_dependent",
+            one_hand_maces = "character_dependent",
+        },
     },
 }
 
@@ -332,57 +257,6 @@ local function currentFaction()
     local ok, faction = pcall(UnitFactionGroup, "player")
     if not ok then return nil end
     return normalizeFaction(faction)
-end
-
-local function profileWeaponStatus(profile, character, weaponKey)
-    local overrides = profile.characterOverrides and profile.characterOverrides[character]
-    return applyWeaponOverrides(profile.weapons, overrides)[weaponKey] or "unknown"
-end
-
-local function combineStatuses(statuses)
-    local hasAvailable, hasTrainable, hasUnsupported, hasUnknown = false, false, false, false
-    local first, mixed = nil, false
-    for _, status in ipairs(statuses) do
-        if first == nil then first = status
-        elseif first ~= status then mixed = true end
-        if status == "available" then hasAvailable = true
-        elseif status == "trainable" then hasTrainable = true
-        elseif status == "unsupported" then hasUnsupported = true
-        elseif status == "unknown" then hasUnknown = true end
-    end
-
-    if not mixed then return first or "unknown" end
-    if hasUnsupported and (hasAvailable or hasTrainable) then
-        return "character_dependent"
-    end
-    if hasUnknown then return "unknown" end
-    if hasTrainable then return "trainable" end
-    if hasAvailable then return "available" end
-    return first or "unknown"
-end
-
-local function factionWeaponStatus(profile, class, faction, weaponKey)
-    local characters = FACTION_CHARACTERS[class] and FACTION_CHARACTERS[class][faction]
-    if not characters or not profile.characterOverrides then
-        return profile.weapons[weaponKey] or "unknown"
-    end
-
-    local statuses = {}
-    for _, character in ipairs(characters) do
-        statuses[#statuses + 1] = profileWeaponStatus(profile, character, weaponKey)
-    end
-    return combineStatuses(statuses)
-end
-
-local function allCharacterWeaponStatus(profile, weaponKey)
-    if not profile.characterOverrides then
-        return profile.weapons[weaponKey] or "unknown"
-    end
-    local statuses = {}
-    for character in pairs(profile.characterOverrides) do
-        statuses[#statuses + 1] = profileWeaponStatus(profile, character, weaponKey)
-    end
-    return combineStatuses(statuses)
 end
 
 local M = {}
@@ -437,13 +311,14 @@ function M.Get(class, faction)
         warnings = {},
     }
 
+    local factionOverrides = selectedFaction
+        and FACTION_WEAPONS[class]
+        and FACTION_WEAPONS[class][selectedFaction]
+        or nil
+
     for _, key in ipairs(WEAPON_KEYS) do
-        local status
-        if selectedFaction then
-            status = factionWeaponStatus(source, class, selectedFaction, key)
-        else
-            status = allCharacterWeaponStatus(source, key)
-        end
+        local status = factionOverrides and factionOverrides[key]
+            or source.weapons[key] or "unknown"
         result.weapons[key] = { status = status }
     end
 
@@ -456,7 +331,7 @@ function M.Get(class, faction)
     end
 
     if hasCharacterDependent then
-        result.summary = "Faction-level profile. Some weapon access still varies between characters; verify individual restrictions in-game."
+        result.summary = "Faction-level profile. Some weapon access varies between characters; verify individual restrictions in-game."
     elseif selectedFaction then
         result.summary = "Weapon training profile for " .. selectedFaction ..
             ". Individual item restrictions may still apply."
