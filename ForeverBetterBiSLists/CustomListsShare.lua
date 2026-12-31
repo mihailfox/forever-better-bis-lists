@@ -440,6 +440,10 @@ if type(CreateFrame) == "function" then
             notify("List transfer stopped: " .. tostring(sendError), true)
         else
             outgoing.created = now()
+            if #queue == 0 and outgoing then
+                outgoing.status = "awaiting-confirmation"
+                notify("List data sent. Waiting for the recipient's confirmation.")
+            end
         end
     end)
 end
