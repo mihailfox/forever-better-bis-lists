@@ -421,6 +421,10 @@ SLASH_FOREVERBETTERBISLISTS3="/bislists"
 SlashCmdList["FOREVERBETTERBISLISTS"]=function(msg)
  if not ns.db then return end
  msg=(msg or ""):lower():match("^%s*(.-)%s*$")
+ if msg=="custom" then
+  if ns.ToggleCustomLists then ns.ToggleCustomLists(true) end
+  return
+ end
  if msg=="all" or msg=="top" then
   ns.db.tooltipAll=(msg=="all")
   print("|cffffd100BiS Lists|r: tooltips show "..(ns.db.tooltipAll and "every listed item." or "the first three places and BiS items."))
