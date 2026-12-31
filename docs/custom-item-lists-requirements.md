@@ -76,7 +76,7 @@ The profile should distinguish at least these states:
 | Unsupported | The class cannot use this category. |
 | Unknown | The item cannot be classified confidently from available metadata. |
 
-The editor should show concise explanations for trainable, level-gated or race-dependent categories. It must not silently treat every item in a shared inventory slot as the same equipment type.
+The editor should show concise explanations for trainable, level-gated or character-dependent categories. It must not silently treat every item in a shared inventory slot as the same equipment type.
 
 **Compatibility model requirements:**
 
@@ -88,7 +88,7 @@ The editor should show concise explanations for trainable, level-gated or race-d
 - Faction-specific weapon trainer locations should be considered separately from character weapon eligibility. The trainer network differs between Alliance and Horde, but the availability of a faction trainer alone does not establish that every character of that faction can use every weapon.
 - Model level requirements for armor proficiencies (for example, Mail or Plate training at level 40 where applicable in WoW: Forever).
 - Model talent-gated weapon access separately from ordinary weapon training. Current Forever weapon-skill tables list Shaman two-handed axes and maces as trainable; do not mark them talent-gated without a current in-game or official reference confirming that restriction.
-- Treat the profile as a practical eligibility guide, not an unconditional guarantee that every individual item is equipable. Item-level class/race restrictions and unusual requirements still need to be respected.
+- Treat the profile as a practical eligibility guide, not an unconditional guarantee that every individual item is equipable. Item-level character restrictions and unusual requirements still need to be respected.
 - Do not use the current player's usability result as the sole answer for a list assigned to a different class.
 - Allow a user to keep an item marked **Unknown** in a list. Unknown classification must not cause data loss or Lua errors.
 
@@ -243,7 +243,7 @@ The feature is complete when all of the following hold:
 ### Phase 2 — In-game list manager
 
 - Add the Custom Lists view to the main addon UI.
-- Implement create, rename, duplicate, delete, class/race selection and item management.
+- Implement create, rename, duplicate, delete, class/faction selection and item management.
 - Display equipment profile guidance and categorize list entries.
 
 ### Phase 3 — Notifications and tooltips
@@ -271,4 +271,4 @@ The profile definitions should be checked against WoW: Forever information, not 
 - [WoW: Forever — Shaman class page](https://www.wowhead.com/forever/class=7/shaman) — Totem relics and armor proficiencies.
 - [Blizzard — Return to Azeroth in World of Warcraft: Forever](https://news.blizzard.com/en-us/article/24315643/return-to-azeroth-in-world-of-warcraft-forever) — current playable class/faction combinations and Skyborne faction choice.
 
-The reference pages are starting points for verification. The final profiles should be reviewed against the current WoW: Forever class/race/trainer behavior before they are treated as authoritative.
+The reference pages are starting points for verification. The final profiles should be reviewed against the current WoW: Forever class/faction/trainer behavior before they are treated as authoritative.
