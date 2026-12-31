@@ -326,7 +326,6 @@ function M.OnAddonMessage(prefix, message, channel, sender)
             and outgoing.target:lower() == sender:lower() then
             outgoing = nil
             queue = {}
-            if queueFrame then queueFrame:SetScript("OnUpdate", nil) end
             notify(sender .. " declined the list share.")
         end
         return
@@ -376,7 +375,6 @@ function M.OnAddonMessage(prefix, message, channel, sender)
         end
         outgoing = nil
         queue = {}
-        if queueFrame then queueFrame:SetScript("OnUpdate", nil) end
         return
     end
 end
