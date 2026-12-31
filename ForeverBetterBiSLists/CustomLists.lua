@@ -611,6 +611,9 @@ end
 function M.ExportList(id)
     local list = store and store.byID[id]
     if not list then return nil, "list not found" end
+    if #list.items > MAX_IMPORT_ITEMS then
+        return nil, "list contains more than 500 items and cannot be exported"
+    end
 
     local parts = {
         EXPORT_MAGIC,
