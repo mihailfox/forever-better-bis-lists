@@ -216,11 +216,11 @@ Requirements:
 - Add a Share action that sends a private addon-message offer to a named player using the `WHISPER` addon channel.
 - Prefer `C_ChatInfo.SendAddonMessageLogged` for user-generated list content and receive it through `CHAT_MSG_ADDON_LOGGED`. Use the legacy addon-message API only as a compatibility fallback.
 - The receiver must have this addon installed and enabled. The receiver sees the sender, list name and item count, then explicitly accepts or declines.
-- Only after acceptance, send the export payload in ordered chunks. Each message must remain below the game's 255-byte addon-message limit; use a conservative send interval to respect per-prefix throttling.
+- Only after acceptance, send the export payload in ordered chunks. Each message must remain below the game's 255-byte addon-message limit; split only at UTF-8 character boundaries and use a conservative send interval to respect per-prefix throttling.
 - Include a transfer ID, expected byte length, checksum and chunk count. Do not import until all chunks arrive and the reconstructed payload passes validation.
 - Never overwrite a list on receipt. Import as a separate list and acknowledge success or failure to the sender.
 - Expire stalled offers/transfers and limit pending offers. Check `C_ChatInfo.InChatMessagingLockdown()` and `C_ChatInfo.AreOutgoingAddonChatMessagesRestricted()` before sending, and display a clear reason when transmission is blocked. Sharing is a convenience transport for list data, not a way to execute remote code.
-- Respect the Forever restriction on outgoing addon messages for Trial and Veteran accounts. Keep manual text Export/Import available as the fallback.
+- Check `IsTrialAccount()` and `IsVeteranTrialAccount()` before sending; these account types cannot send addon messages in Forever 1.60.1. Keep manual text Export/Import available as the fallback.
 - Keep manual text Export/Import as a fallback. Exported text can be shared through Discord, a website or a normal whisper even if the recipient does not have the addon; the recipient must install the addon before importing it into the game. Manual transfer also works when an account cannot send addon messages.
 
 **Item search**
