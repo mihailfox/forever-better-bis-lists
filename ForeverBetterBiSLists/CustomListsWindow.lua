@@ -703,7 +703,8 @@ local function Create()
     frame.noteEdit = EditBox(right, 220, 24)
     frame.noteEdit:SetPoint("LEFT", frame.itemEdit, "RIGHT", 8, 0)
     frame.noteEdit:SetScript("OnEnterPressed", function()
-        frame.addButton:Click()
+        local click = frame.addButton and frame.addButton:GetScript("OnClick")
+        if click then click(frame.addButton) end
     end)
     frame.addButton = Button(right, "Add Item", 94, function()
         if not selectedID then return end
@@ -728,7 +729,7 @@ local function Create()
     rule:SetHeight(1)
 
     frame.itemCount = Text(right, "", "GameFontHighlightSmall", "RIGHT")
-    frame.itemCount:SetPoint("TOPRIGHT", -15, -198)
+    frame.itemCount:SetPoint("TOPRIGHT", right, "TOPRIGHT", -15, -38)
     frame.itemCount:SetTextColor(0.60, 0.60, 0.63)
     frame.removeHint = Text(right, "ITEM", "GameFontNormalSmall")
     frame.removeHint:SetPoint("TOPLEFT", 16, -198)
