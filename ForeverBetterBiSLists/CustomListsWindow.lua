@@ -291,6 +291,9 @@ local function RefreshListRows()
     frame.renameButton:SetEnabled(selectedID ~= nil)
     frame.duplicateButton:SetEnabled(selectedID ~= nil)
     frame.deleteButton:SetEnabled(selectedID ~= nil)
+    if ns.RefreshCustomListTargetOptions then
+        ns.RefreshCustomListTargetOptions()
+    end
 end
 
 local function RefreshItemRows()
