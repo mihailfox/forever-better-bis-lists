@@ -1,0 +1,147 @@
+-- Lua 5.1 integration test for accepted whisper-based custom-list sharing.
+-- Run from the repository root: lua5.1 tools/tests/test_custom_list_sharing.lua
+
+local activePlayer = "Sender"
+local clients = {}
+local createdFrames = {}
+local now = 100
+local sentPackets = {}
+
+UnitName = function(unit)
+    if unit == "player" then return activePlayer end
+end
+UnitFactionGroup = function(unit)
+    if unit == "player" then return "Alliance" end
+end
+GetTime = function() return now end
+time = function() return 1700000000 end
+GetItemInfo = function() return nil end
+C_Item = {
+    RequestLoadItemDataByID = function() end,
+}
+CreateFrame = function()
+    local frame = { scripts = {}, events = {} }
+    function frame:RegisterEvent(event)
+        self.events[event] = true
+    end
+    function frame:SetScript(script, callback)
+        self.scripts[script] = callback
+    end
+    return frame
+end
+
+C_ChatInfo = {
+    RegisterAddonMessagePrefix = function() return true end,
+    SendAddonMessage = function(prefix, message, channel, target)
+        assert(#message <= 255, "addon message exceeded 255 bytes")
+        sentPackets[#sentPackets + 1] = {
+            from = activePlayer,
+            to = target,
+            prefix = prefix,
+            message = message,
+            channel = channel,
+        }
+        local recipient = clients[target]
+        if recipient then
+            local previous = activePlayer
+            activePlayer = target
+            recipient.share.OnAddonMessage(prefix, message, channel, previous)
+            activePlayer = previous
+        end
+        return true
+    end,
+}
+
+local function loadModule(path, ns)
+    local chunk, err = loadfile(path)
+    assert(chunk, err)
+    chunk("ForeverBetterBiSLists", ns)
+end
+
+local function check(condition, message)
+    assert(condition, message or "assertion failed")
+end
+
+local function createClient(name)
+    activePlayer = name
+    local ns = {}
+    loadModule("ForeverBetterBiSLists/ClassProfiles.lua", ns)
+    loadModule("ForeverBetterBiSLists/CustomLists.lua", ns)
+    local db = { alerts = {} }
+    ns.db = db
+    check(ns.CustomLists.Initialize(db), "custom list store did not initialize")
+    loadModule("ForeverBetterBiSLists/CustomListsShare.lua", ns)
+    local client = {
+        ns = ns,
+        share = ns.CustomListsShare,
+        queueFrame = createdFrames[#createdFrames],
+    }
+    clients[name] = client
+    return client
+end
+
+local sender = createClient("Sender")
+local receiver = createClient("Receiver")
+
+activePlayer = "Sender"
+local list = assert(sender.ns.CustomLists.CreateList("Share Test", "WARRIOR", "Alliance"))
+assert(sender.ns.CustomLists.AddItem(list.id, 12345, "share note"))
+assert(sender.ns.CustomLists.AddItem(list.id, 23456, "another note"))
+
+local promptResponse
+local promptOffer
+receiver.ns.PromptCustomListShare = function(offer, respond)
+    promptOffer = offer
+    promptResponse = respond
+end
+
+local sent, transferID = sender.share.Send(list.id, "Receiver")
+check(sent == true and type(transferID) == "string",
+    "sender should be able to issue an in-game share offer")
+check(promptOffer and promptOffer.listName == "Share Test" and promptOffer.itemCount == 2,
+    "receiver should receive a pending offer with list metadata")
+check(promptResponse ~= nil, "receiver should be asked to accept or decline")
+
+activePlayer = "Receiver"
+promptResponse(true)
+check(receiver.ns.CustomLists.GetAll()[1] == nil,
+    "accepting an offer must wait for the transfer payload before importing")
+
+local onUpdate = sender.queueFrame.scripts.OnUpdate
+check(type(onUpdate) == "function", "sender should have a throttled transfer queue")
+for _ = 1, 8 do
+    activePlayer = "Sender"
+    onUpdate(sender.queueFrame, 1.1)
+end
+
+local importedLists = receiver.ns.CustomLists.GetAll()
+check(#importedLists == 1, "receiver should import the shared list after all chunks arrive")
+check(importedLists[1].name == "Share Test" and importedLists[1].class == "WARRIOR"
+    and importedLists[1].faction == "Alliance",
+    "shared list should preserve name, class and faction")
+check(#importedLists[1].items == 2
+    and importedLists[1].items[1].itemID == 12345
+    and importedLists[1].items[1].note == "share note"
+    and importedLists[1].items[2].itemID == 23456,
+    "shared list should preserve item order, IDs and notes")
+check(sender.share ~= nil, "sender share module should remain initialized")
+
+-- A second offer can be declined without importing or overwriting anything.
+activePlayer = "Sender"
+promptResponse = nil
+promptOffer = nil
+local secondSent = sender.share.Send(list.id, "Receiver")
+check(secondSent == true and promptResponse ~= nil,
+    "a second share offer should be available after the first transfer completes")
+activePlayer = "Receiver"
+promptResponse(false)
+check(#receiver.ns.CustomLists.GetAll() == 1,
+    "declining a share offer must not import a second list")
+
+check(#sentPackets > 0, "sharing should use addon whisper messages")
+for _, packet in ipairs(sentPackets) do
+    check(packet.prefix == "FBISL" and packet.channel == "WHISPER",
+        "all share messages should use the registered private addon prefix over WHISPER")
+end
+
+print("Custom list sharing integration tests passed.")
