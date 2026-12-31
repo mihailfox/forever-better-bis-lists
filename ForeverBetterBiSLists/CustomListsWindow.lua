@@ -19,6 +19,7 @@ local currentClass, currentFaction
 local deleteConfirm = false
 local transferFrame
 local searchFrame, searchRows = nil, {}
+local searchResults, searchOffset, searchQuery = {}, 0, ""
 
 local function Fill(parent, layer, r, g, b, a)
     local texture = parent:CreateTexture(nil, layer or "BACKGROUND")
@@ -522,6 +523,29 @@ local function AddResolvedItem(itemID)
     Refresh()
 end
 
+local function RefreshSearchPage()
+    if not searchFrame then return end
+    local pages = math.max(1, math.ceil(#searchResults / 8))
+    local page = math.floor(searchOffset / 8) + 1
+    searchFrame.summary:SetText(("%d matches for \"%s\""):format(#searchResults, searchQuery))
+    searchFrame.pageLabel:SetText(("Page %d of %d"):format(page, pages))
+    searchFrame.previousButton:SetEnabled(searchOffset > 0)
+    searchFrame.nextButton:SetEnabled(searchOffset + 8 < #searchResults)
+
+    for index = 1, 8 do
+        local row = searchRows[index]
+        local entry = searchResults[searchOffset + index]
+        if entry then
+            row.itemID = entry.itemID
+            row.label:SetText(("%s  |cff85858d[%d]|r"):format(entry.name, entry.itemID))
+            row:Show()
+        else
+            row.itemID = nil
+            row:Hide()
+        end
+    end
+end
+
 local function OpenSearchResults(results, query)
     if #results == 0 then
         SetStatus("No matches in the bundled BiS item data or items known to this client.", true)
@@ -530,7 +554,7 @@ local function OpenSearchResults(results, query)
 
     if not searchFrame then
         searchFrame = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-        searchFrame:SetSize(500, 330)
+        searchFrame:SetSize(500, 370)
         searchFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
         searchFrame:SetFrameStrata("DIALOG")
         searchFrame:SetFrameLevel(frame:GetFrameLevel() + 40)
@@ -571,29 +595,32 @@ local function OpenSearchResults(results, query)
             end)
             searchRows[index] = row
         end
+
+        searchFrame.previousButton = Button(searchFrame, "Previous", 82, function()
+            searchOffset = math.max(0, searchOffset - 8)
+            RefreshSearchPage()
+        end)
+        searchFrame.previousButton:SetPoint("BOTTOMLEFT", 18, 12)
+        searchFrame.pageLabel = Text(searchFrame, "", "GameFontHighlightSmall", "CENTER")
+        searchFrame.pageLabel:SetPoint("BOTTOM", 0, 17)
+        searchFrame.pageLabel:SetTextColor(0.70, 0.70, 0.72)
+        searchFrame.nextButton = Button(searchFrame, "Next", 82, function()
+            searchOffset = math.min(math.max(0, #searchResults - 8), searchOffset + 8)
+            RefreshSearchPage()
+        end)
+        searchFrame.nextButton:SetPoint("BOTTOMRIGHT", -18, 12)
     end
 
-    searchFrame.summary:SetText(("%d match%s for \"%s\" — select an item to add it."):format(
-        #results, #results == 1 and "" or "es", query
-    ))
-    for index = 1, 8 do
-        local row = searchRows[index]
-        local entry = results[index]
-        if entry then
-            row.itemID = entry.itemID
-            row.label:SetText(("%s  |cff85858d[%d]|r"):format(entry.name, entry.itemID))
-            row:Show()
-        else
-            row.itemID = nil
-            row:Hide()
-        end
-    end
+    searchResults = results
+    searchOffset = 0
+    searchQuery = query
+    RefreshSearchPage()
     searchFrame:Show()
 end
 
 local function FindItems()
     local query = frame.itemEdit:GetText()
-    local results, err = ns.CustomLists.SearchItems(query, 25)
+    local results, err = ns.CustomLists.SearchItems(query, 50)
     if err then
         SetStatus(err, true)
         return
