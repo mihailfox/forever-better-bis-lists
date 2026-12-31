@@ -34,12 +34,33 @@ local function refreshTargetIndexes()
     end
 end
 
-local function normalizedName(name)
-    local result = trim(name)
-    if #result > MAX_NAME_LENGTH then
-        result = result:sub(1, MAX_NAME_LENGTH)
+local function truncateUTF8(value, maxBytes)
+    if #value <= maxBytes then return value end
+
+    local last = maxBytes
+    local byte = value:byte(last)
+    if byte and byte >= 0x80 and byte <= 0xBF then
+        while last > 0 do
+            byte = value:byte(last)
+            if not byte or byte < 0x80 or byte > 0xBF then break end
+            last = last - 1
+        end
+        byte = last > 0 and value:byte(last) or nil
+        if byte and byte >= 0xC2 and byte <= 0xF4 then
+            last = last - 1
+        end
+    elseif byte and byte >= 0xC2 and byte <= 0xF4 then
+        last = last - 1
     end
-    return result
+    return value:sub(1, last)
+end
+
+local function normalizedName(name)
+    return truncateUTF8(trim(name), MAX_NAME_LENGTH)
+end
+
+local function normalizedNote(note)
+    return truncateUTF8(trim(note or ""), MAX_NOTE_LENGTH)
 end
 
 local function currentFaction()
@@ -74,10 +95,7 @@ local function cleanItems(items)
             local itemID = tonumber(entry.itemID or entry.id)
             if itemID and itemID > 0 and itemID == math.floor(itemID) and not seen[itemID] then
                 seen[itemID] = true
-                local note = trim(entry.note or "")
-                if #note > MAX_NOTE_LENGTH then
-                    note = note:sub(1, MAX_NOTE_LENGTH)
-                end
+                local note = normalizedNote(entry.note)
                 result[#result + 1] = {
                     itemID = itemID,
                     note = note ~= "" and note or nil,
@@ -318,8 +336,7 @@ function M.AddItem(id, input, note)
         end
     end
 
-    note = trim(note or "")
-    if #note > MAX_NOTE_LENGTH then note = note:sub(1, MAX_NOTE_LENGTH) end
+    note = normalizedNote(note)
     local entry = { itemID = itemID, note = note ~= "" and note or nil }
     list.items[#list.items + 1] = entry
     refreshTargetIndexes()
@@ -714,14 +731,14 @@ function M.ImportList(exported, nameOverride)
 
     -- Never overwrite an existing list. Pick a predictable imported name when
     -- the source name already exists for the same class.
-    local baseName = name:sub(1, MAX_NAME_LENGTH)
+    local baseName = truncateUTF8(name, MAX_NAME_LENGTH)
     local suffix = " (Imported)"
     if not uniqueName(name, parsed.class) then
-        name = baseName:sub(1, MAX_NAME_LENGTH - #suffix) .. suffix
+        name = truncateUTF8(baseName, MAX_NAME_LENGTH - #suffix) .. suffix
         local index = 2
         while not uniqueName(name, parsed.class) do
             suffix = " (Imported " .. index .. ")"
-            name = baseName:sub(1, MAX_NAME_LENGTH - #suffix) .. suffix
+            name = truncateUTF8(baseName, MAX_NAME_LENGTH - #suffix) .. suffix
             index = index + 1
         end
     end
