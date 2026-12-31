@@ -3,7 +3,7 @@
 
 local ADDON, ns = ...
 local FRAME_NAME = "ForeverBetterBiSListsCustomWindow"
-local WIDTH, HEIGHT = 960, 650
+local WIDTH, HEIGHT = 960, 710
 local LIST_ROWS, ITEM_ROWS = 11, 10
 local LIST_ROW_H, ITEM_ROW_H = 28, 31
 local GOLD = { 1, 0.82, 0.42 }
@@ -17,6 +17,8 @@ local failedItems = {}
 local itemMetadata = {}
 local currentClass, currentFaction
 local deleteConfirm = false
+local transferFrame
+local searchFrame, searchRows = nil, {}
 
 local function Fill(parent, layer, r, g, b, a)
     local texture = parent:CreateTexture(nil, layer or "BACKGROUND")
@@ -497,6 +499,201 @@ local function CreateItemRow(parent, index)
     return row
 end
 
+
+local function AddResolvedItem(itemID)
+    if not selectedID then
+        SetStatus("Create or select a list before adding items.", true)
+        return
+    end
+    local entry, err = ns.CustomLists.AddItem(
+        selectedID, itemID, frame.noteEdit:GetText()
+    )
+    if not entry then
+        SetStatus(err or "Could not add item.", true)
+        return
+    end
+    frame.itemEdit:SetText("")
+    frame.noteEdit:SetText("")
+    itemOffset = math.max(0, #ns.CustomLists.GetList(selectedID).items - ITEM_ROWS)
+    SetStatus("Added " .. tostring(itemID) .. ".")
+    if searchFrame then searchFrame:Hide() end
+    Refresh()
+end
+
+local function OpenSearchResults(results, query)
+    if #results == 0 then
+        SetStatus("No matches in the bundled BiS item data or items known to this client.", true)
+        return
+    end
+
+    if not searchFrame then
+        searchFrame = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+        searchFrame:SetSize(500, 330)
+        searchFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        searchFrame:SetFrameStrata("DIALOG")
+        searchFrame:SetFrameLevel(frame:GetFrameLevel() + 40)
+        searchFrame:SetClampedToScreen(true)
+        searchFrame:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 14,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        searchFrame:SetBackdropColor(1, 1, 1, 0.99)
+        searchFrame:SetBackdropBorderColor(0.58, 0.43, 0.20, 0.95)
+
+        local title = Text(searchFrame, "ITEM SEARCH RESULTS", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", 18, -16)
+        title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+        searchFrame.summary = Text(searchFrame, "", "GameFontHighlightSmall")
+        searchFrame.summary:SetPoint("TOPLEFT", 18, -42)
+        searchFrame.summary:SetTextColor(0.70, 0.70, 0.72)
+
+        local close = Button(searchFrame, "Close", 70, function() searchFrame:Hide() end)
+        close:SetPoint("TOPRIGHT", -14, -12)
+
+        for index = 1, 8 do
+            local row = CreateFrame("Button", nil, searchFrame)
+            row:SetSize(462, 29)
+            row:SetPoint("TOPLEFT", searchFrame, "TOPLEFT", 18, -72 - ((index - 1) * 31))
+            row.bg = Fill(row, "BACKGROUND", 1, 1, 1, 0.025)
+            row.bg:SetAllPoints()
+            local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+            highlight:SetColorTexture(1, 0.78, 0.22, 0.10)
+            highlight:SetAllPoints(row.bg)
+            row.label = Text(row, "", "GameFontHighlightSmall")
+            row.label:SetPoint("LEFT", 8, 0)
+            row.label:SetPoint("RIGHT", -8, 0)
+            row:SetScript("OnClick", function(self)
+                if self.itemID then AddResolvedItem(self.itemID) end
+            end)
+            searchRows[index] = row
+        end
+    end
+
+    searchFrame.summary:SetText(("%d match%s for \"%s\" — select an item to add it."):format(
+        #results, #results == 1 and "" or "es", query
+    ))
+    for index = 1, 8 do
+        local row = searchRows[index]
+        local entry = results[index]
+        if entry then
+            row.itemID = entry.itemID
+            row.label:SetText(("%s  |cff85858d[%d]|r"):format(entry.name, entry.itemID))
+            row:Show()
+        else
+            row.itemID = nil
+            row:Hide()
+        end
+    end
+    searchFrame:Show()
+end
+
+local function FindItems()
+    local query = frame.itemEdit:GetText()
+    local results, err = ns.CustomLists.SearchItems(query, 25)
+    if err then
+        SetStatus(err, true)
+        return
+    end
+    if #results == 1 and results[1].exact then
+        AddResolvedItem(results[1].itemID)
+        return
+    end
+    OpenSearchResults(results, query)
+end
+
+local function AddItemFromInput()
+    local input = frame.itemEdit:GetText()
+    local itemID = ns.CustomLists.ParseItemID(input)
+    if itemID then
+        AddResolvedItem(itemID)
+    else
+        FindItems()
+    end
+end
+
+local function CreateTransferWindow()
+    if transferFrame then return end
+    transferFrame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    transferFrame:SetSize(720, 470)
+    transferFrame:SetPoint("CENTER")
+    transferFrame:SetFrameStrata("DIALOG")
+    transferFrame:SetFrameLevel(frame:GetFrameLevel() + 50)
+    transferFrame:SetClampedToScreen(true)
+    transferFrame:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 14,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    transferFrame:SetBackdropColor(1, 1, 1, 0.99)
+    transferFrame:SetBackdropBorderColor(0.58, 0.43, 0.20, 0.95)
+
+    local title = Text(transferFrame, "CUSTOM LIST IMPORT / EXPORT", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 20, -17)
+    title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    local instructions = Text(transferFrame,
+        "Export: select all text and copy it. Import: paste a complete export string below, then choose Import.",
+        "GameFontHighlightSmall")
+    instructions:SetPoint("TOPLEFT", 20, -44)
+    instructions:SetWidth(675)
+    instructions:SetWordWrap(true)
+
+    local scroll = CreateFrame("ScrollFrame", nil, transferFrame, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", transferFrame, "TOPLEFT", 18, -76)
+    scroll:SetPoint("BOTTOMRIGHT", transferFrame, "BOTTOMRIGHT", -38, 58)
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetAutoFocus(false)
+    edit:SetFontObject(ChatFontNormal)
+    edit:SetTextInsets(7, 7, 7, 7)
+    edit:SetWidth(650)
+    edit:SetHeight(330)
+    edit:SetMaxLetters(40000)
+    edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    scroll:SetScrollChild(edit)
+    transferFrame.edit = edit
+
+    local importButton = Button(transferFrame, "Import List", 110, function()
+        local imported, err = ns.CustomLists.ImportList(edit:GetText())
+        if not imported then
+            SetStatus(err or "Import failed.", true)
+            return
+        end
+        transferFrame:Hide()
+        listOffset = math.max(0, #ns.CustomLists.GetAll() - LIST_ROWS)
+        SelectList(imported.id)
+        SetStatus(("Imported \"%s\"."):format(imported.name))
+    end)
+    importButton:SetPoint("BOTTOMLEFT", transferFrame, "BOTTOMLEFT", 18, 17)
+    local close = Button(transferFrame, "Close", 78, function() transferFrame:Hide() end)
+    close:SetPoint("BOTTOMRIGHT", transferFrame, "BOTTOMRIGHT", -18, 17)
+    transferFrame:Hide()
+end
+
+local function OpenTransfer(mode)
+    if not selectedID and mode == "export" then
+        SetStatus("Select a list before exporting.", true)
+        return
+    end
+    CreateTransferWindow()
+    if mode == "export" then
+        local exported, err = ns.CustomLists.ExportList(selectedID)
+        if not exported then
+            SetStatus(err or "Could not export list.", true)
+            return
+        end
+        transferFrame.edit:SetText(exported)
+        transferFrame.edit:SetFocus()
+        transferFrame.edit:HighlightText()
+    else
+        transferFrame.edit:SetText("")
+        transferFrame.edit:SetFocus()
+    end
+    transferFrame:Show()
+end
+
 local function Create()
     frame = CreateFrame("Frame", FRAME_NAME, UIParent, "BackdropTemplate")
     frame:SetSize(WIDTH, HEIGHT)
@@ -540,7 +737,7 @@ local function Create()
 
     local left = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     left:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -68)
-    left:SetSize(228, 562)
+    left:SetSize(228, 622)
     left:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -649,6 +846,41 @@ local function Create()
         end
     end)
     frame.deleteButton:SetPoint("TOPLEFT", 14, -489)
+
+    local shareLabel = Text(left, "SHARE WITH PLAYER", "GameFontNormalSmall")
+    shareLabel:SetPoint("TOPLEFT", 14, -521)
+    shareLabel:SetTextColor(0.72, 0.72, 0.74)
+    frame.shareTargetEdit = EditBox(left, 128, 24)
+    frame.shareTargetEdit:SetPoint("TOPLEFT", 14, -540)
+    frame.shareTargetEdit:SetMaxLetters(64)
+    frame.shareTargetEdit:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+        if frame.shareButton then frame.shareButton:GetScript("OnClick")(frame.shareButton) end
+    end)
+    frame.shareTargetEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    frame.shareButton = Button(left, "Send", 58, function()
+        if not selectedID then
+            SetStatus("Select a list before sharing.", true)
+            return
+        end
+        if not ns.CustomListsShare then
+            SetStatus("In-game sharing is unavailable; use Export instead.", true)
+            return
+        end
+        local ok, err = ns.CustomListsShare.Send(selectedID, frame.shareTargetEdit:GetText())
+        if not ok then
+            SetStatus(err or "Could not send list.", true)
+        else
+            SetStatus("Share offer sent. Waiting for the other player to accept.")
+        end
+    end)
+    frame.shareButton:SetPoint("LEFT", frame.shareTargetEdit, "RIGHT", 6, 0)
+
+    frame.exportButton = Button(left, "Export", 96, function() OpenTransfer("export") end)
+    frame.exportButton:SetPoint("TOPLEFT", 14, -576)
+    frame.importButton = Button(left, "Import", 96, function() OpenTransfer("import") end)
+    frame.importButton:SetPoint("LEFT", frame.exportButton, "RIGHT", 8, 0)
+
     frame.status = Text(left, "", "GameFontHighlightSmall")
     frame.status:SetPoint("BOTTOMLEFT", 12, 12)
     frame.status:SetPoint("BOTTOMRIGHT", -12, 12)
@@ -656,7 +888,7 @@ local function Create()
 
     local right = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     right:SetPoint("TOPLEFT", frame, "TOPLEFT", 252, -68)
-    right:SetSize(694, 562)
+    right:SetSize(694, 622)
     right:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -702,40 +934,28 @@ local function Create()
     frame.profileSummary:SetPoint("TOPLEFT", 16, -118)
     frame.profileSummary:SetWidth(650)
 
-    local itemLabel = Text(right, "ITEM ID OR HYPERLINK", "GameFontNormalSmall")
+    local itemLabel = Text(right, "ITEM ID, HYPERLINK OR ITEM NAME", "GameFontNormalSmall")
     itemLabel:SetPoint("TOPLEFT", 16, -143)
     itemLabel:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
     local noteLabel = Text(right, "NOTE (OPTIONAL)", "GameFontNormalSmall")
     noteLabel:SetPoint("TOPLEFT", 300, -143)
     noteLabel:SetTextColor(0.72, 0.72, 0.74)
 
-    frame.itemEdit = EditBox(right, 270, 24)
+    frame.itemEdit = EditBox(right, 235, 24)
     frame.itemEdit:SetPoint("TOPLEFT", 15, -160)
     frame.itemEdit:SetScript("OnEnterPressed", function(self)
         frame.noteEdit:SetFocus()
     end)
-    frame.noteEdit = EditBox(right, 220, 24)
+    frame.noteEdit = EditBox(right, 165, 24)
     frame.noteEdit:SetPoint("LEFT", frame.itemEdit, "RIGHT", 8, 0)
     frame.noteEdit:SetScript("OnEnterPressed", function()
         local click = frame.addButton and frame.addButton:GetScript("OnClick")
         if click then click(frame.addButton) end
     end)
-    frame.addButton = Button(right, "Add Item", 94, function()
-        if not selectedID then return end
-        local entry, err = ns.CustomLists.AddItem(
-            selectedID, frame.itemEdit:GetText(), frame.noteEdit:GetText()
-        )
-        if not entry then
-            SetStatus(err or "Could not add item.", true)
-            return
-        end
-        frame.itemEdit:SetText("")
-        frame.noteEdit:SetText("")
-        itemOffset = math.max(0, #ns.CustomLists.GetList(selectedID).items - ITEM_ROWS)
-        SetStatus("Item added.")
-        Refresh()
-    end)
+    frame.addButton = Button(right, "Add", 70, AddItemFromInput)
     frame.addButton:SetPoint("LEFT", frame.noteEdit, "RIGHT", 8, 0)
+    frame.findButton = Button(right, "Find", 62, FindItems)
+    frame.findButton:SetPoint("LEFT", frame.addButton, "RIGHT", 5, 0)
 
     local rule = Fill(right, "BORDER", 0.45, 0.32, 0.15, 0.8)
     rule:SetPoint("TOPLEFT", right, "TOPLEFT", 14, -190)
@@ -757,6 +977,8 @@ local function Create()
 
     for index = 1, ITEM_ROWS do
         itemRows[index] = CreateItemRow(right, index)
+        itemRows[index]:ClearAllPoints()
+        itemRows[index]:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -222 - ((index - 1) * ITEM_ROW_H))
     end
     right:EnableMouseWheel(true)
     right:SetScript("OnMouseWheel", function(_, delta)
@@ -770,6 +992,8 @@ local function Create()
     frame:SetScript("OnHide", function()
         frame.classPicker.menu:Hide()
         frame.factionPicker.menu:Hide()
+        if searchFrame then searchFrame:Hide() end
+        if transferFrame then transferFrame:Hide() end
         GameTooltip:Hide()
     end)
     frame:Hide()
