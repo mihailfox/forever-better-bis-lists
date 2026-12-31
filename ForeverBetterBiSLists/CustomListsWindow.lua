@@ -4,7 +4,7 @@
 local ADDON, ns = ...
 local FRAME_NAME = "ForeverBetterBiSListsCustomWindow"
 local WIDTH, HEIGHT = 960, 650
-local LIST_ROWS, ITEM_ROWS = 11, 12
+local LIST_ROWS, ITEM_ROWS = 11, 10
 local LIST_ROW_H, ITEM_ROW_H = 28, 31
 local GOLD = { 1, 0.82, 0.42 }
 
@@ -275,6 +275,7 @@ local function RefreshItemRows()
     if not list then
         frame.detailTitle:SetText("Select or create a list")
         frame.detailSub:SetText("Add your own item IDs or item links. Lists are shared across this WoW account.")
+        frame.profileSummary:SetText("")
         frame.classPicker:Show()
         frame.racePicker:Show()
         frame.itemEdit:Disable()
@@ -358,7 +359,7 @@ local function RefreshItemRows()
             itemOffset + 1, math.min(#list.items, itemOffset + ITEM_ROWS), #list.items
         ))
         or ("%d item%s"):format(#list.items, #list.items == 1 and "" or "s"))
-    frame.removeHint:SetText("Hover an item for its tooltip.")
+    frame.removeHint:SetText("ITEM")
 end
 
 local function RefreshPickers()
@@ -403,7 +404,7 @@ end
 local function CreateItemRow(parent, index)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(660, ITEM_ROW_H)
-    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -184 - ((index - 1) * ITEM_ROW_H))
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -222 - ((index - 1) * ITEM_ROW_H))
     row.bg = Fill(row, "BACKGROUND", 1, 1, 1, 0.025)
     row.bg:SetAllPoints()
 
@@ -556,8 +557,11 @@ local function Create()
     frame.listScrollHint = Text(left, "", "GameFontDisableSmall")
     frame.listScrollHint:SetPoint("TOPLEFT", 12, -360)
 
+    local nameLabel = Text(left, "LIST NAME", "GameFontNormalSmall")
+    nameLabel:SetPoint("TOPLEFT", 14, -376)
+    nameLabel:SetTextColor(0.72, 0.72, 0.74)
     frame.nameEdit = EditBox(left, 198, 24)
-    frame.nameEdit:SetPoint("TOPLEFT", 14, -389)
+    frame.nameEdit:SetPoint("TOPLEFT", 14, -393)
     frame.nameEdit:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
         if selectedID then
@@ -577,7 +581,7 @@ local function Create()
         listOffset = math.max(0, #ns.CustomLists.GetAll() - LIST_ROWS)
         SelectList(list.id)
     end)
-    frame.createButton:SetPoint("TOPLEFT", 14, -421)
+    frame.createButton:SetPoint("TOPLEFT", 14, -425)
 
     frame.renameButton = Button(left, "Rename", 96, function()
         if not selectedID then return end
@@ -589,7 +593,7 @@ local function Create()
             SetStatus(err or "Could not rename list.", true)
         end
     end)
-    frame.renameButton:SetPoint("TOPLEFT", 14, -453)
+    frame.renameButton:SetPoint("TOPLEFT", 14, -457)
 
     frame.duplicateButton = Button(left, "Duplicate", 96, function()
         if not selectedID then return end
@@ -627,7 +631,7 @@ local function Create()
             SetStatus(err or "Could not delete list.", true)
         end
     end)
-    frame.deleteButton:SetPoint("TOPLEFT", 14, -485)
+    frame.deleteButton:SetPoint("TOPLEFT", 14, -489)
     frame.status = Text(left, "", "GameFontHighlightSmall")
     frame.status:SetPoint("BOTTOMLEFT", 12, 12)
     frame.status:SetPoint("BOTTOMRIGHT", -12, 12)
@@ -684,9 +688,12 @@ local function Create()
     frame.profileSummary:SetPoint("TOPLEFT", 16, -118)
     frame.profileSummary:SetWidth(650)
 
-    local addLabel = Text(right, "ADD ITEM", "GameFontNormalSmall")
-    addLabel:SetPoint("TOPLEFT", 16, -143)
-    addLabel:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    local itemLabel = Text(right, "ITEM ID OR HYPERLINK", "GameFontNormalSmall")
+    itemLabel:SetPoint("TOPLEFT", 16, -143)
+    itemLabel:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    local noteLabel = Text(right, "NOTE (OPTIONAL)", "GameFontNormalSmall")
+    noteLabel:SetPoint("TOPLEFT", 300, -143)
+    noteLabel:SetTextColor(0.72, 0.72, 0.74)
 
     frame.itemEdit = EditBox(right, 270, 24)
     frame.itemEdit:SetPoint("TOPLEFT", 15, -160)
@@ -723,8 +730,15 @@ local function Create()
     frame.itemCount = Text(right, "", "GameFontHighlightSmall", "RIGHT")
     frame.itemCount:SetPoint("TOPRIGHT", -15, -198)
     frame.itemCount:SetTextColor(0.60, 0.60, 0.63)
-    frame.removeHint = Text(right, "", "GameFontDisableSmall")
+    frame.removeHint = Text(right, "ITEM", "GameFontNormalSmall")
     frame.removeHint:SetPoint("TOPLEFT", 16, -198)
+    frame.removeHint:SetTextColor(0.72, 0.72, 0.74)
+    local noteColumn = Text(right, "NOTE", "GameFontNormalSmall")
+    noteColumn:SetPoint("TOPLEFT", 240, -198)
+    noteColumn:SetTextColor(0.72, 0.72, 0.74)
+    local statusColumn = Text(right, "CLASS USABILITY", "GameFontNormalSmall")
+    statusColumn:SetPoint("TOPRIGHT", right, "TOPRIGHT", -28, -198)
+    statusColumn:SetTextColor(0.72, 0.72, 0.74)
 
     for index = 1, ITEM_ROWS do
         itemRows[index] = CreateItemRow(right, index)
