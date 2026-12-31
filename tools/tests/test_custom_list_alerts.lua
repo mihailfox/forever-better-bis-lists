@@ -119,8 +119,8 @@ check(matches[3]:find("Caster Extras", 1, true) ~= nil,
 
 -- A token/source item should match the custom list that contains its result item.
 check(ns.customListAlertIndex[9000] ~= nil
-    and #ns.customListAlertIndex[9000] == 1,
-    "selected custom-list results should add their turn-in/source items to alerts")
+    and #ns.customListAlertIndex[9000] == 2,
+    "selected custom-list results should add every selected list membership to turn-in alerts")
 check(ns.customTooltipIndex[9000] ~= nil
     and ns.customTooltipIndex[9000][1].resultName == "Sought Item",
     "turn-in/source tooltips should identify the selected custom-list result")
