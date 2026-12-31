@@ -680,7 +680,7 @@ local function BuildCustomListTargetCard(parent, top)
     local function RefreshTargets()
         local lists = ns.CustomLists and ns.CustomLists.GetAll() or {}
         local rowCount = math.ceil(#lists / 2)
-        content:SetHeight(math.max(30, rowCount * 30 + 4))
+        content:SetHeight(#lists == 0 and 58 or math.max(30, rowCount * 30 + 4))
         empty:SetShown(#lists == 0)
 
         for index, list in ipairs(lists) do
