@@ -260,7 +260,7 @@ local function AddLines(tooltip,data)
  for _,membership in ipairs((ns.customTooltipIndex and ns.customTooltipIndex[id]) or {}) do
   local listName=tostring(membership.name or "Custom list"):gsub("|","||")
   local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
-  if membership.race and membership.race~="" then className=className.." / "..membership.race end
+  if membership.faction and membership.faction~="" then className=className.." / "..membership.faction end
   local line=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
   if membership.resultName then
    line=line.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
