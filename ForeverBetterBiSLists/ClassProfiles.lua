@@ -49,7 +49,7 @@ local function applyWeaponOverrides(base, overrides)
     return result
 end
 
-local function raceOverride(available, trainable, unsupported)
+local function characterOverride(available, trainable, unsupported)
     local result = {}
     for _, key in ipairs(available or {}) do result[key] = "available" end
     for _, key in ipairs(trainable or {}) do result[key] = "trainable" end
@@ -77,41 +77,41 @@ local PROFILES = {
             "polearms", "staves", "thrown",
             "two_hand_axes", "two_hand_maces", "two_hand_swords",
         }),
-        raceOverrides = {
-            Human = raceOverride({ "one_hand_axes", "one_hand_maces", "one_hand_swords" }, {
+        characterOverrides = {
+            Human = characterOverride({ "one_hand_axes", "one_hand_maces", "one_hand_swords" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "guns", "polearms",
                 "staves", "thrown", "two_hand_axes", "two_hand_maces", "two_hand_swords",
             }),
-            Dwarf = raceOverride({ "one_hand_axes", "one_hand_maces", "two_hand_axes" }, {
+            Dwarf = characterOverride({ "one_hand_axes", "one_hand_maces", "two_hand_axes" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_maces", "two_hand_swords",
             }),
-            ["Night Elf"] = raceOverride({ "daggers", "one_hand_maces", "one_hand_swords" }, {
+            ["Night Elf"] = characterOverride({ "daggers", "one_hand_maces", "one_hand_swords" }, {
                 "bows", "crossbows", "fist_weapons", "guns", "one_hand_axes", "polearms",
                 "staves", "thrown", "two_hand_axes", "two_hand_maces", "two_hand_swords",
             }),
-            Gnome = raceOverride({ "daggers", "one_hand_maces", "one_hand_swords" }, {
+            Gnome = characterOverride({ "daggers", "one_hand_maces", "one_hand_swords" }, {
                 "bows", "crossbows", "fist_weapons", "guns", "one_hand_axes", "polearms",
                 "staves", "thrown", "two_hand_axes", "two_hand_maces", "two_hand_swords",
             }),
-            Orc = raceOverride({ "one_hand_axes", "one_hand_swords", "two_hand_axes" }, {
+            Orc = characterOverride({ "one_hand_axes", "one_hand_swords", "two_hand_axes" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_maces",
                 "polearms", "staves", "thrown", "two_hand_maces", "two_hand_swords",
             }),
-            Undead = raceOverride({ "one_hand_axes", "one_hand_swords", "two_hand_swords" }, {
+            Undead = characterOverride({ "one_hand_axes", "one_hand_swords", "two_hand_swords" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_maces",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_maces",
             }),
-            Tauren = raceOverride({ "one_hand_axes", "one_hand_maces", "two_hand_maces" }, {
+            Tauren = characterOverride({ "one_hand_axes", "one_hand_maces", "two_hand_maces" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
             }),
-            Troll = raceOverride({ "daggers", "one_hand_axes", "thrown" }, {
+            Troll = characterOverride({ "daggers", "one_hand_axes", "thrown" }, {
                 "bows", "crossbows", "fist_weapons", "guns", "one_hand_maces",
                 "one_hand_swords", "polearms", "staves", "two_hand_axes",
                 "two_hand_maces", "two_hand_swords",
             }),
-            Skyborne = raceOverride({}, {
+            Skyborne = characterOverride({}, {
                 "bows", "crossbows", "fist_weapons", "guns", "polearms", "staves",
                 "two_hand_maces", "two_hand_swords",
             }, { "daggers", "one_hand_axes", "one_hand_maces", "one_hand_swords",
@@ -152,32 +152,32 @@ local PROFILES = {
             "one_hand_axes", "one_hand_swords", "polearms", "staves", "thrown",
             "two_hand_axes", "two_hand_swords",
         }),
-        raceOverrides = {
-            Human = raceOverride({}, {
+        characterOverrides = {
+            Human = characterOverride({}, {
                 "crossbows", "fist_weapons", "one_hand_swords", "polearms", "staves",
                 "thrown", "two_hand_axes", "two_hand_swords",
             }, { "bows", "daggers", "guns", "one_hand_axes" }),
-            Dwarf = raceOverride({ "guns", "one_hand_axes" }, {
+            Dwarf = characterOverride({ "guns", "one_hand_axes" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
             }),
-            ["Night Elf"] = raceOverride({ "bows", "daggers" }, {
+            ["Night Elf"] = characterOverride({ "bows", "daggers" }, {
                 "crossbows", "fist_weapons", "guns", "one_hand_axes", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
             }),
-            Orc = raceOverride({ "bows", "one_hand_axes" }, {
+            Orc = characterOverride({ "bows", "one_hand_axes" }, {
                 "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
             }),
-            Tauren = raceOverride({ "guns", "one_hand_axes" }, {
+            Tauren = characterOverride({ "guns", "one_hand_axes" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
             }),
-            Troll = raceOverride({ "bows", "one_hand_axes" }, {
+            Troll = characterOverride({ "bows", "one_hand_axes" }, {
                 "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
             }),
-            Skyborne = raceOverride({}, {
+            Skyborne = characterOverride({}, {
                 "crossbows", "fist_weapons", "one_hand_swords", "polearms",
                 "staves", "thrown", "two_hand_axes", "two_hand_swords",
             }, { "bows", "daggers", "guns", "one_hand_axes" }),
@@ -268,14 +268,14 @@ local PROFILES = {
         weapons = weaponSet({ "staves" }, {
             "daggers", "fist_weapons", "one_hand_maces", "two_hand_maces", "polearms",
         }),
-        raceOverrides = {
-            ["Night Elf"] = raceOverride({ "daggers", "staves" }, {
+        characterOverrides = {
+            ["Night Elf"] = characterOverride({ "daggers", "staves" }, {
                 "fist_weapons", "one_hand_maces", "two_hand_maces", "polearms",
             }),
-            Tauren = raceOverride({ "one_hand_maces", "staves" }, {
+            Tauren = characterOverride({ "one_hand_maces", "staves" }, {
                 "daggers", "fist_weapons", "two_hand_maces", "polearms",
             }),
-            Skyborne = raceOverride({ "staves" }, {
+            Skyborne = characterOverride({ "staves" }, {
                 "fist_weapons", "two_hand_maces", "polearms",
             }, { "daggers", "one_hand_maces" }),
         },
@@ -301,23 +301,88 @@ local function clone(value)
     return result
 end
 
-local function statusForAllRaces(profile, weaponKey)
-    local first
-    for _, statuses in pairs(profile.raceOverrides or {}) do
-        local resolved = applyWeaponOverrides(profile.weapons, statuses)[weaponKey] or "unknown"
-        if first == nil then first = resolved
-        elseif first ~= resolved then return "race_dependent" end
-    end
-    return first or profile.weapons[weaponKey] or "unknown"
+-- The profile editor is faction-based. These character variants are used only
+-- internally to calculate a conservative faction-level weapon summary. The UI,
+-- SavedVariables and public profile API never ask the user to select a race.
+local FACTION_CHARACTERS = {
+    WARRIOR = {
+        Alliance = { "Human", "Dwarf", "Night Elf", "Gnome", "Skyborne" },
+        Horde = { "Orc", "Undead", "Tauren", "Troll", "Skyborne" },
+    },
+    HUNTER = {
+        Alliance = { "Human", "Dwarf", "Night Elf", "Skyborne" },
+        Horde = { "Orc", "Tauren", "Troll", "Skyborne" },
+    },
+    DRUID = {
+        Alliance = { "Night Elf", "Skyborne" },
+        Horde = { "Tauren", "Skyborne" },
+    },
+}
+
+local function normalizeFaction(faction)
+    if type(faction) ~= "string" then return nil end
+    local cleaned = faction:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+    if cleaned == "alliance" then return "Alliance" end
+    if cleaned == "horde" then return "Horde" end
+    return nil
 end
 
-local function normalizedRace(profile, race)
-    if type(race) ~= "string" then return nil end
-    local requested = race:lower()
-    for name in pairs(profile.raceOverrides or {}) do
-        if name:lower() == requested then return name end
+local function currentFaction()
+    if type(UnitFactionGroup) ~= "function" then return nil end
+    local ok, faction = pcall(UnitFactionGroup, "player")
+    if not ok then return nil end
+    return normalizeFaction(faction)
+end
+
+local function profileWeaponStatus(profile, character, weaponKey)
+    local overrides = profile.characterOverrides and profile.characterOverrides[character]
+    return applyWeaponOverrides(profile.weapons, overrides)[weaponKey] or "unknown"
+end
+
+local function combineStatuses(statuses)
+    local hasAvailable, hasTrainable, hasUnsupported, hasUnknown = false, false, false, false
+    local first, mixed = nil, false
+    for _, status in ipairs(statuses) do
+        if first == nil then first = status
+        elseif first ~= status then mixed = true end
+        if status == "available" then hasAvailable = true
+        elseif status == "trainable" then hasTrainable = true
+        elseif status == "unsupported" then hasUnsupported = true
+        elseif status == "unknown" then hasUnknown = true end
     end
-    return nil
+
+    if not mixed then return first or "unknown" end
+    if hasUnsupported and (hasAvailable or hasTrainable) then
+        return "character_dependent"
+    end
+    if hasUnknown then return "unknown" end
+    if hasTrainable then return "trainable" end
+    if hasAvailable then return "available" end
+    return first or "unknown"
+end
+
+local function factionWeaponStatus(profile, class, faction, weaponKey)
+    local characters = FACTION_CHARACTERS[class] and FACTION_CHARACTERS[class][faction]
+    if not characters or not profile.characterOverrides then
+        return profile.weapons[weaponKey] or "unknown"
+    end
+
+    local statuses = {}
+    for _, character in ipairs(characters) do
+        statuses[#statuses + 1] = profileWeaponStatus(profile, character, weaponKey)
+    end
+    return combineStatuses(statuses)
+end
+
+local function allCharacterWeaponStatus(profile, weaponKey)
+    if not profile.characterOverrides then
+        return profile.weapons[weaponKey] or "unknown"
+    end
+    local statuses = {}
+    for character in pairs(profile.characterOverrides) do
+        statuses[#statuses + 1] = profileWeaponStatus(profile, character, weaponKey)
+    end
+    return combineStatuses(statuses)
 end
 
 local M = {}
@@ -326,12 +391,13 @@ M.STATUS = {
     TRAINABLE = "trainable",
     LEVEL_GATED = "level_gated",
     TALENT_GATED = "talent_gated",
-    RACE_DEPENDENT = "race_dependent",
+    CHARACTER_DEPENDENT = "character_dependent",
     UNSUPPORTED = "unsupported",
     UNKNOWN = "unknown",
 }
 M.WEAPON_KEYS = clone(WEAPON_KEYS)
 M.ARMOR_KEYS = clone(ARMOR_KEYS)
+M.FACTIONS = { "Alliance", "Horde" }
 
 function M.IsSupportedClass(class)
     return PROFILES[class] ~= nil
@@ -341,87 +407,68 @@ function M.GetClassOrder()
     return clone(CLASS_ORDER)
 end
 
-function M.GetRaceOptions(class)
-    local profile = PROFILES[class]
-    local result = {}
-    if not profile then return result end
-    for race in pairs(profile.raceOverrides or {}) do result[#result + 1] = race end
-    table.sort(result)
-    return result
+function M.NormalizeFaction(faction)
+    return normalizeFaction(faction)
 end
 
-function M.HasRaceOptions(class)
-    local profile = PROFILES[class]
-    return profile ~= nil and next(profile.raceOverrides or {}) ~= nil
+function M.GetCurrentFaction()
+    return currentFaction()
 end
 
-function M.NormalizeRace(class, race)
-    local profile = PROFILES[class]
-    if not profile then return nil end
-    if type(race) ~= "string" then return nil end
-    local cleaned = race:gsub("^%s+", ""):gsub("%s+$", "")
-    if cleaned == "" then return nil end
-    return normalizedRace(profile, cleaned)
-end
-
-function M.Get(class, race)
+function M.Get(class, faction)
     local source = PROFILES[class]
     if not source then return nil, "unsupported class" end
+
+    local selectedFaction = normalizeFaction(faction)
+    if faction ~= nil and not selectedFaction then
+        return nil, "select Alliance or Horde"
+    end
+    if faction == nil then selectedFaction = currentFaction() end
 
     local result = {
         class = class,
         label = source.label,
+        faction = selectedFaction,
         armor = clone(source.armor),
         weapons = {},
         offhand = clone(source.offhand),
         relic = clone(source.relic),
         equipmentSlots = clone(ARMOR_ALL),
-        race = nil,
-        raceOptions = M.GetRaceOptions(class),
         warnings = {},
     }
 
-    local selectedRace = normalizedRace(source, race)
-    if race and not selectedRace and next(source.raceOverrides or {}) then
-        result.warnings[#result.warnings + 1] =
-            "No published race-specific weapon matrix is available for " .. tostring(race) .. "."
-    end
-    result.race = selectedRace
-
     for _, key in ipairs(WEAPON_KEYS) do
         local status
-        if selectedRace then
-            local overrides = source.raceOverrides and source.raceOverrides[selectedRace]
-            status = applyWeaponOverrides(source.weapons, overrides)[key]
-        elseif race and next(source.raceOverrides or {}) then
-            -- Do not silently use the class-wide union when an explicit but unknown
-            -- race was supplied. Mark only weapon categories with known race variation.
-            status = statusForAllRaces(source, key)
-            if status == "race_dependent" then status = "unknown" end
-            if status == "unknown" then
-                -- Retain unknown only for keys that actually vary by race.
-                local varies = statusForAllRaces(source, key) == "race_dependent"
-                if not varies then status = source.weapons[key] or "unknown" end
-            end
+        if selectedFaction then
+            status = factionWeaponStatus(source, class, selectedFaction, key)
         else
-            status = statusForAllRaces(source, key)
+            status = allCharacterWeaponStatus(source, key)
         end
         result.weapons[key] = { status = status }
     end
 
-    if not race and next(source.raceOverrides or {}) then
-        result.summary = "Race-specific weapon training varies. Choose a race for a precise profile."
-    elseif result.race then
-        result.summary = "Weapon status reflects the selected race's published trainer profile."
+    local hasCharacterDependent = false
+    for _, entry in pairs(result.weapons) do
+        if entry.status == "character_dependent" then
+            hasCharacterDependent = true
+            break
+        end
+    end
+
+    if hasCharacterDependent then
+        result.summary = "Faction-level profile. Some weapon access still varies between characters; verify individual restrictions in-game."
+    elseif selectedFaction then
+        result.summary = "Weapon training profile for " .. selectedFaction ..
+            ". Individual item restrictions may still apply."
     else
-        result.summary = "Weapon status is class-wide; individual item restrictions may still apply."
+        result.summary = "Class-wide weapon profile; faction could not be detected."
     end
 
     return result
 end
 
-function M.GetWeaponStatus(class, race, weaponKey)
-    local profile, err = M.Get(class, race)
+function M.GetWeaponStatus(class, faction, weaponKey)
+    local profile, err = M.Get(class, faction)
     if not profile then return "unknown", err end
     local entry = profile.weapons[weaponKey]
     return entry and entry.status or "unknown"
@@ -525,9 +572,9 @@ function M.ClassifyItem(itemInfo)
     return { category = "unknown", status = "unknown", equipLoc = equipLoc }
 end
 
-function M.EvaluateItem(class, race, itemInfo)
+function M.EvaluateItem(class, faction, itemInfo)
     local classified = M.ClassifyItem(itemInfo)
-    local profile, err = M.Get(class, race)
+    local profile, err = M.Get(class, faction)
     if not profile then return "unknown", err, classified end
 
     if classified.category == "weapon" then
