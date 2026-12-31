@@ -220,8 +220,8 @@ local PROFILES = {
             plate = { status = "unsupported" },
         },
         weapons = weaponSet({ "one_hand_maces", "staves" }, {
-            "daggers", "fist_weapons", "one_hand_axes",
-        }, { "two_hand_axes", "two_hand_maces" }),
+            "daggers", "fist_weapons", "one_hand_axes", "two_hand_axes", "two_hand_maces",
+        }),
         offhand = {
             shield = { status = "available" },
             holdable = { status = "available" },
@@ -343,6 +343,20 @@ function M.GetRaceOptions(class)
     for race in pairs(profile.raceOverrides or {}) do result[#result + 1] = race end
     table.sort(result)
     return result
+end
+
+function M.HasRaceOptions(class)
+    local profile = PROFILES[class]
+    return profile ~= nil and next(profile.raceOverrides or {}) ~= nil
+end
+
+function M.NormalizeRace(class, race)
+    local profile = PROFILES[class]
+    if not profile then return nil end
+    if type(race) ~= "string" then return nil end
+    local cleaned = race:gsub("^%s+", ""):gsub("%s+$", "")
+    if cleaned == "" then return nil end
+    return normalizedRace(profile, cleaned)
 end
 
 function M.Get(class, race)
