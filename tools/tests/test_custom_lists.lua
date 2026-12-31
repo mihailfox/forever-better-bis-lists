@@ -4,6 +4,11 @@
 local ns = {}
 local itemData = {}
 local requestedItemID
+local activeFaction = "Alliance"
+
+UnitFactionGroup = function(unit)
+    if unit == "player" then return activeFaction end
+end
 
 GetItemInfo = function(itemID)
     local values = itemData[itemID]
@@ -79,43 +84,35 @@ check(profiles.GetWeaponStatus("SHAMAN", nil, "two_hand_maces") == "trainable",
 check(profiles.GetWeaponStatus("ROGUE", nil, "one_hand_axes") == "trainable",
     "Forever Rogues can train and use one-handed Axes")
 
--- Race-specific starting skills and race-sensitive summaries.
-check(profiles.GetWeaponStatus("WARRIOR", "Night Elf", "daggers") == "available",
-    "Night Elf Warriors start with Daggers")
-check(profiles.GetWeaponStatus("HUNTER", "Tauren", "guns") == "available",
-    "Tauren Hunters start with Guns")
-check(profiles.NormalizeRace("HUNTER", "Human") == "Human",
-    "Human should be a selectable Hunter race profile")
-check(profiles.GetWeaponStatus("HUNTER", "Human", "bows") == "unsupported",
-    "Human Hunters cannot use Bows in the published race matrix")
-check(profiles.GetWeaponStatus("HUNTER", "Human", "crossbows") == "trainable",
-    "Human Hunters can train Crossbows")
-check(profiles.GetWeaponStatus("WARRIOR", "Troll", "one_hand_swords") == "trainable",
-    "Troll Warriors train rather than start with One-Handed Swords")
-check(profiles.GetWeaponStatus("WARRIOR", "Troll", "daggers") == "available",
-    "Troll Warriors start with Daggers")
-check(profiles.GetWeaponStatus("WARRIOR", "Troll", "thrown") == "available",
-    "Troll Warriors start with Thrown weapons")
-check(profiles.GetWeaponStatus("HUNTER", "Orc", "bows") == "available",
-    "Orc Hunters start with Bows")
-check(profiles.GetWeaponStatus("DRUID", "Tauren", "one_hand_maces") == "available",
-    "Tauren Druids start with one-handed Maces")
-check(profiles.GetWeaponStatus("DRUID", "Night Elf", "one_hand_maces") == "trainable",
-    "Night Elf Druids train one-handed Maces")
-check(profiles.GetWeaponStatus("WARRIOR", nil, "daggers") == "race_dependent",
-    "Warrior Dagger status should indicate racial variation")
+-- Faction-aware profiles aggregate character-specific weapon rows without asking
+-- the user to select a race. Mixed access is shown as character-dependent.
+local allianceHunter = assert(profiles.Get("HUNTER", "Alliance"))
+local hordeHunter = assert(profiles.Get("HUNTER", "Horde"))
+local allianceDruid = assert(profiles.Get("DRUID", "Alliance"))
+local hordeDruid = assert(profiles.Get("DRUID", "Horde"))
+local allianceWarrior = assert(profiles.Get("WARRIOR", "Alliance"))
 
-check(profiles.HasRaceOptions("WARRIOR") and profiles.HasRaceOptions("HUNTER")
-    and profiles.HasRaceOptions("DRUID"),
-    "race refinements should be available for classes with documented weapon differences")
-check(not profiles.HasRaceOptions("MAGE") and not profiles.HasRaceOptions("PALADIN")
-    and not profiles.HasRaceOptions("PRIEST") and not profiles.HasRaceOptions("ROGUE")
-    and not profiles.HasRaceOptions("SHAMAN") and not profiles.HasRaceOptions("WARLOCK"),
-    "classes without documented race-specific weapon differences should not expose race refinement")
-check(profiles.NormalizeRace("WARRIOR", " night elf ") == "Night Elf",
-    "race normalization should trim whitespace and ignore casing")
-check(profiles.NormalizeRace("MAGE", "Human") == nil,
-    "race normalization should reject refinement for a class without race options")
+check(allianceHunter.faction == "Alliance" and hordeHunter.faction == "Horde",
+    "profiles should retain the selected faction")
+check(allianceHunter.weapons.bows.status == "character_dependent",
+    "Alliance Hunter Bow access should not be overstated for every character")
+check(hordeHunter.weapons.guns.status == "character_dependent",
+    "Horde Hunter Gun access should not be overstated for every character")
+check(allianceDruid.weapons.one_hand_maces.status == "character_dependent"
+    and hordeDruid.weapons.one_hand_maces.status == "character_dependent",
+    "Druid faction summaries should preserve mixed character access")
+check(allianceWarrior.weapons.daggers.status == "character_dependent",
+    "Warrior faction summary should preserve mixed character access")
+check(profiles.NormalizeFaction(" hORDE ") == "Horde",
+    "faction normalization should trim whitespace and ignore casing")
+check(profiles.NormalizeFaction("Neutral") == nil,
+    "only Alliance and Horde should be valid factions")
+check(profiles.GetCurrentFaction() == "Alliance",
+    "current faction should be detected from UnitFactionGroup")
+check(profiles.GetWeaponStatus("HUNTER", "not-a-faction", "bows") == "unknown",
+    "invalid factions must not silently resolve to a valid profile")
+check(profiles.GetRaceOptions == nil and profiles.NormalizeRace == nil,
+    "race selection APIs should be removed from the profile interface")
 
 -- Class-specific relics are not ordinary ranged weapons.
 check(druid.relic and druid.relic.key == "idol" and druid.relic.label == "Idol",
@@ -125,21 +122,21 @@ check(paladin.relic and paladin.relic.key == "libram" and paladin.relic.label ==
 check(shaman.relic and shaman.relic.key == "totem" and shaman.relic.label == "Totem",
     "Shaman profile must expose Totems")
 
-local status, _, classified = profiles.EvaluateItem("DRUID", "Night Elf", {
+local status, _, classified = profiles.EvaluateItem("DRUID", "Alliance", {
     classID = 4, subClassID = 8, equipLoc = "INVTYPE_RELIC",
 })
 check(status == "available" and classified.category == "relic" and classified.relicKey == "idol",
     "Druid Idol should evaluate as a supported relic")
-status = profiles.EvaluateItem("PALADIN", "Human", {
+status = profiles.EvaluateItem("PALADIN", "Alliance", {
     classID = 4, subClassID = 8, equipLoc = "INVTYPE_RELIC",
 })
 check(status == "unsupported", "Paladins should not accept Druid Idols as Librams")
 
-status = profiles.EvaluateItem("SHAMAN", "Orc", {
+status = profiles.EvaluateItem("SHAMAN", "Horde", {
     classID = 4, subClassID = 6, equipLoc = "INVTYPE_SHIELD",
 })
 check(status == "available", "Shamans can use shields")
-status = profiles.EvaluateItem("HUNTER", "Tauren", {
+status = profiles.EvaluateItem("HUNTER", "Horde", {
     classID = 4, subClassID = 6, equipLoc = "INVTYPE_SHIELD",
 })
 check(status == "unsupported", "Hunters cannot use shields")
@@ -154,8 +151,8 @@ check(state == "ready" and item.name == "Test Bow", "cached item metadata should
 classified = profiles.ClassifyItem(item)
 check(classified.category == "weapon" and classified.weaponKey == "bows",
     "item resolver metadata should classify a Bow")
-status = profiles.EvaluateItem("HUNTER", "Orc", item)
-check(status == "available", "Orc Hunter should have the default Bow skill")
+status = profiles.EvaluateItem("HUNTER", "Alliance", item)
+check(status == "character_dependent", "faction-level Hunter Bow status should preserve character differences")
 
 -- Classify armor, relic and equipment-slot categories without using localized names.
 classified = profiles.ClassifyItem({ classID = 4, subClassID = 3, equipLoc = "INVTYPE_CHEST" })
@@ -200,31 +197,40 @@ check(db.alerts.customListIDs.ghost == nil, "dangling notification references sh
 db.customLists.byID["legacy-mage"] = {
     name = "Legacy Mage",
     class = "MAGE",
-    race = "Human",
+    race = "Human", -- legacy field removed during migration
     items = {},
 }
 db.customLists.order[#db.customLists.order + 1] = "legacy-mage"
-check(lists.Initialize(db) == true, "legacy race refinement cleanup should initialize")
-check(lists.GetList("legacy-mage").race == nil,
-    "legacy race values should be removed from classes without race-dependent weapon profiles")
+check(lists.Initialize(db) == true, "legacy list migration should initialize")
+check(lists.GetList("legacy-mage").faction == "Alliance"
+    and lists.GetList("legacy-mage").race == nil,
+    "legacy race values should be dropped and faction should default to the active character")
+check(db.customLists.schemaVersion == 2, "custom list schema should be upgraded to v2")
 
-local created, err = lists.CreateList("Raid Utility", "DRUID", "Night Elf")
+activeFaction = "Horde"
+local created, err = lists.CreateList("Raid Utility", "DRUID")
 check(created ~= nil, "list creation failed: " .. tostring(err))
+check(created.faction == "Horde", "new lists should default to the active character faction")
+check(created.race == nil, "new lists must not store a race field")
+check(lists.SetListProfile(created.id, "DRUID", "Alliance") == true,
+    "the faction should remain editable for lists targeting another character")
+check(lists.GetList(created.id).faction == "Alliance",
+    "profile edits should persist the chosen faction")
 
-local invalidRaceList, invalidRaceError = lists.CreateList("Mage Utility", "MAGE", "Human")
-check(invalidRaceList == nil and invalidRaceError ~= nil,
-    "classes without race-dependent weapon profiles must reject race selection")
+local invalidFactionList, invalidFactionError = lists.CreateList("Invalid Faction", "MAGE", "Neutral")
+check(invalidFactionList == nil and invalidFactionError ~= nil,
+    "unsupported faction values must be rejected")
 check(created.id == "custom-000002", "new list should get the next stable ID")
 local duplicateName, duplicateError = lists.CreateList("raid utility", "DRUID")
 check(duplicateName == nil and duplicateError ~= nil, "duplicate names within a class must be rejected")
 
 local raceFreeMage = lists.CreateList("Mage List", "MAGE")
 check(raceFreeMage ~= nil, "class lists without race refinement should still be creatable")
-local rejectedRace, rejectedRaceError = lists.SetListProfile(raceFreeMage.id, "MAGE", "Human")
-check(rejectedRace == false and rejectedRaceError ~= nil,
-    "profile edits must reject irrelevant race refinements")
-check(lists.GetList(raceFreeMage.id).race == nil,
-    "rejected race refinements must not be stored")
+local rejectedFaction, rejectedFactionError = lists.SetListProfile(raceFreeMage.id, "MAGE", "Neutral")
+check(rejectedFaction == false and rejectedFactionError ~= nil,
+    "profile edits must reject unsupported factions")
+check(lists.GetList(raceFreeMage.id).faction == "Horde",
+    "rejected faction values must not overwrite the saved faction")
 local sameNameOtherClass = lists.CreateList("Raid Utility", "MAGE")
 check(sameNameOtherClass ~= nil, "the same name may be reused for another class")
 
@@ -260,9 +266,9 @@ check(selectedIndex[22397] and #selectedIndex[22397] == 2,
     "selected custom item index should include matching memberships from both selected lists")
 check(selectedIndex[22397][1].class == "DRUID" and selectedIndex[22397][2].class == "DRUID",
     "custom item index should retain the class profile for each membership")
-check(selectedIndex[22397][1].race == "Night Elf"
+check(selectedIndex[22397][1].faction == "Alliance"
     and selectedIndex[22397][1].note == "Updated note",
-    "selected index should retain race and note context")
+    "selected index should retain faction and note context")
 check(selectedIndex[100] and #selectedIndex[100] == 1,
     "custom item index should include items from legacy selected lists")
 check(selectedIndex[22400] == nil,
