@@ -586,4 +586,240 @@ function M.OnItemInfoReceived(itemID, success)
     end
 end
 
+
+-- Portable, non-executable list format. Every free-text field is percent-encoded;
+-- import never evaluates Lua or executes content supplied by another player.
+local EXPORT_MAGIC = "FBISL:1"
+local MAX_EXPORT_BYTES = 32768
+local MAX_IMPORT_ITEMS = 500
+
+local function encodeField(value)
+    return (tostring(value or ""):gsub("([^%w%-%_%.~])", function(character)
+        return string.format("%%%02X", string.byte(character))
+    end))
+end
+
+local function decodeField(value)
+    if type(value) ~= "string" then return nil end
+    local invalid = value:gsub("%%[%x][%x]", "")
+    if invalid:find("%%", 1, true) then return nil end
+    return (value:gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+    end))
+end
+
+function M.ExportList(id)
+    local list = store and store.byID[id]
+    if not list then return nil, "list not found" end
+
+    local parts = {
+        EXPORT_MAGIC,
+        "N:" .. encodeField(list.name),
+        "C:" .. list.class,
+        "F:" .. list.faction,
+    }
+    for _, entry in ipairs(list.items) do
+        parts[#parts + 1] = ("I:%d:%s"):format(
+            entry.itemID, encodeField(entry.note or "")
+        )
+    end
+
+    local exported = table.concat(parts, "|")
+    if #exported > MAX_EXPORT_BYTES then
+        return nil, "list is too large to export (maximum 32 KB)"
+    end
+    return exported
+end
+
+function M.ParseExport(exported)
+    if type(exported) ~= "string" then
+        return nil, "paste a custom-list export string"
+    end
+    exported = trim(exported)
+    if #exported == 0 then return nil, "export string is empty" end
+    if #exported > MAX_EXPORT_BYTES then
+        return nil, "export string exceeds the 32 KB limit"
+    end
+
+    local parts = {}
+    for part in exported:gmatch("[^|]+") do
+        parts[#parts + 1] = part
+    end
+    if parts[1] ~= EXPORT_MAGIC then
+        return nil, "unsupported custom-list format or version"
+    end
+
+    local parsed = { items = {} }
+    local seenItems = {}
+    for index = 2, #parts do
+        local field = parts[index]
+        local key, value = field:match("^([NCF]):(.*)$")
+        if key == "N" then
+            if parsed.name ~= nil then return nil, "duplicate list name field" end
+            parsed.name = decodeField(value)
+            if parsed.name == nil then return nil, "invalid encoded list name" end
+        elseif key == "C" then
+            if parsed.class ~= nil then return nil, "duplicate class field" end
+            parsed.class = value
+        elseif key == "F" then
+            if parsed.faction ~= nil then return nil, "duplicate faction field" end
+            parsed.faction = value
+        else
+            local itemID, encodedNote = field:match("^I:(%d+):(.*)$")
+            itemID = tonumber(itemID)
+            if not itemID or itemID <= 0 or itemID ~= math.floor(itemID) then
+                return nil, "invalid item entry in export string"
+            end
+            if seenItems[itemID] then return nil, "export contains duplicate item IDs" end
+            if #parsed.items >= MAX_IMPORT_ITEMS then
+                return nil, "export contains more than 500 items"
+            end
+            local note = decodeField(encodedNote)
+            if note == nil then return nil, "invalid encoded item note" end
+            if #note > MAX_NOTE_LENGTH then
+                return nil, "an item note exceeds the 180-character limit"
+            end
+            seenItems[itemID] = true
+            parsed.items[#parsed.items + 1] = {
+                itemID = itemID,
+                note = note ~= "" and note or nil,
+            }
+        end
+    end
+
+    parsed.name = normalizedName(parsed.name)
+    parsed.faction = ns.ClassProfiles.NormalizeFaction(parsed.faction)
+    if parsed.name == "" then return nil, "export has no list name" end
+    if not validClass(parsed.class) then return nil, "export has an unsupported class" end
+    if not parsed.faction then return nil, "export has an invalid faction" end
+    return parsed
+end
+
+function M.ImportList(exported, nameOverride)
+    if not store then return nil, "custom lists are not initialized" end
+    local parsed, err = M.ParseExport(exported)
+    if not parsed then return nil, err end
+
+    local name = normalizedName(nameOverride or parsed.name)
+    if name == "" then return nil, "list name cannot be empty" end
+
+    -- Never overwrite an existing list. Pick a predictable imported name when
+    -- the source name already exists for the same class.
+    local baseName = name:sub(1, MAX_NAME_LENGTH)
+    local suffix = " (Imported)"
+    if not uniqueName(name, parsed.class) then
+        name = baseName:sub(1, MAX_NAME_LENGTH - #suffix) .. suffix
+        local index = 2
+        while not uniqueName(name, parsed.class) do
+            suffix = " (Imported " .. index .. ")"
+            name = baseName:sub(1, MAX_NAME_LENGTH - #suffix) .. suffix
+            index = index + 1
+        end
+    end
+
+    local created, createError = M.CreateList(name, parsed.class, parsed.faction)
+    if not created then return nil, createError end
+
+    local target = store.byID[created.id]
+    target.items = cleanItems(parsed.items)
+    refreshTargetIndexes()
+    return copy(target)
+end
+
+local function cachedItemIDForName(name)
+    if C_Item and type(C_Item.GetItemIDForItemInfo) == "function" then
+        local ok, itemID = pcall(C_Item.GetItemIDForItemInfo, name)
+        if ok and tonumber(itemID) and tonumber(itemID) > 0 then
+            return tonumber(itemID)
+        end
+    end
+    if C_Item and type(C_Item.GetItemInfoInstant) == "function" then
+        local ok, itemID = pcall(C_Item.GetItemInfoInstant, name)
+        if ok and tonumber(itemID) and tonumber(itemID) > 0 then
+            return tonumber(itemID)
+        end
+    end
+    if type(GetItemInfo) == "function" then
+        local ok, _, link = pcall(GetItemInfo, name)
+        if ok and type(link) == "string" then
+            return tonumber(link:match("item:(%d+)"))
+        end
+    end
+    return nil
+end
+
+function M.SearchItems(query, limit)
+    query = trim(query)
+    if query == "" then return {}, "enter an item ID or at least two characters of an item name" end
+
+    limit = math.floor(tonumber(limit) or 25)
+    limit = math.max(1, math.min(50, limit))
+
+    local directID = M.ParseItemID(query)
+    local matches, byID = {}, {}
+    local function add(itemID, fallback, exact)
+        itemID = tonumber(itemID)
+        if not itemID or itemID <= 0 or itemID ~= math.floor(itemID) or byID[itemID] then
+            return
+        end
+        local metadata = itemMetadataCache[itemID]
+        local bundled = ns.data and ns.data.items and ns.data.items[itemID]
+        local name = (metadata and metadata.name) or (bundled and bundled.n) or fallback
+            or ("Item " .. itemID)
+        local lowered = name:lower()
+        local needle = query:lower()
+        local position = lowered:find(needle, 1, true)
+        if exact or directID or position then
+            local result = {
+                itemID = itemID,
+                name = name,
+                quality = (metadata and metadata.quality) or (bundled and bundled.q),
+                icon = (metadata and metadata.icon) or (bundled and bundled.i),
+                exact = exact == true or lowered == needle,
+                prefix = position == 1,
+            }
+            byID[itemID] = result
+            matches[#matches + 1] = result
+        end
+    end
+
+    if directID then
+        local bundled = ns.data and ns.data.items and ns.data.items[directID]
+        add(directID, bundled and bundled.n, true)
+    else
+        local cachedID = cachedItemIDForName(query)
+        if cachedID then add(cachedID, query, true) end
+
+        local needle = query:lower()
+        if #needle < 2 and #matches == 0 then
+            return {}, "name search requires at least two characters"
+        end
+
+        for itemID, item in pairs((ns.data and ns.data.items) or {}) do
+            if type(item) == "table" and type(item.n) == "string"
+                and item.n:lower():find(needle, 1, true) then
+                add(itemID, item.n, item.n:lower() == needle)
+            end
+        end
+        for itemID, metadata in pairs(itemMetadataCache) do
+            if type(metadata.name) == "string"
+                and metadata.name:lower():find(needle, 1, true) then
+                add(itemID, metadata.name, metadata.name:lower() == needle)
+            end
+        end
+    end
+
+    table.sort(matches, function(left, right)
+        if left.exact ~= right.exact then return left.exact end
+        if left.prefix ~= right.prefix then return left.prefix end
+        if left.name:lower() ~= right.name:lower() then
+            return left.name:lower() < right.name:lower()
+        end
+        return left.itemID < right.itemID
+    end)
+
+    while #matches > limit do table.remove(matches) end
+    return matches
+end
+
 ns.CustomLists = M
