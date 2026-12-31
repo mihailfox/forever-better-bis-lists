@@ -225,7 +225,7 @@ local duplicateName, duplicateError = lists.CreateList("raid utility", "DRUID")
 check(duplicateName == nil and duplicateError ~= nil, "duplicate names within a class must be rejected")
 
 local raceFreeMage = lists.CreateList("Mage List", "MAGE")
-check(raceFreeMage ~= nil, "class lists without race refinement should still be creatable")
+check(raceFreeMage ~= nil, "class lists should be creatable without additional profile refinements")
 local rejectedFaction, rejectedFactionError = lists.SetListProfile(raceFreeMage.id, "MAGE", "Neutral")
 check(rejectedFaction == false and rejectedFactionError ~= nil,
     "profile edits must reject unsupported factions")
