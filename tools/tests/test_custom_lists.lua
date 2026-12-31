@@ -206,6 +206,17 @@ check(lists.Initialize(db) == true, "legacy list migration should initialize")
 check(lists.GetList("legacy-mage").faction == "Alliance"
     and lists.GetList("legacy-mage").race == nil,
     "legacy character values should be removed while known faction intent is preserved")
+db.customLists.byID["legacy-skyborne"] = {
+    name = "Legacy Skyborne",
+    class = "HUNTER",
+    race = "Skyborne",
+    items = {},
+}
+db.customLists.order[#db.customLists.order + 1] = "legacy-skyborne"
+check(lists.Initialize(db) == true, "neutral legacy list migration should initialize")
+check(lists.GetList("legacy-skyborne").faction == "Horde"
+    and lists.GetList("legacy-skyborne").race == nil,
+    "legacy Skyborne lists should inherit the active character faction")
 check(db.customLists.schemaVersion == 2, "custom list schema should be upgraded to v2")
 
 local created, err = lists.CreateList("Raid Utility", "DRUID")
@@ -250,7 +261,8 @@ check(lists.GetList(created.id).items[2].note == "Updated note", "note update wa
 check(lists.RemoveItem(created.id, "item:22400") == true, "item removal failed")
 
 local copied = lists.DuplicateList(created.id, "Raid Utility Copy")
-check(copied and #copied.items == 1 and copied.class == "DRUID", "list duplication failed")
+check(copied and #copied.items == 1 and copied.class == "DRUID"
+    and copied.faction == "Alliance", "list duplication should preserve faction and items")
 local refreshBeforeSelection = targetIndexRefreshes
 check(lists.SetNotificationEnabled(created.id, true) == true, "notification selection failed")
 check(targetIndexRefreshes > refreshBeforeSelection,
