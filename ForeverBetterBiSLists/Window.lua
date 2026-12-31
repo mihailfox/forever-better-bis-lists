@@ -656,6 +656,16 @@ local function Create()
 
 	frame.classPicker = CreateClassPicker(head)
 	frame.classPicker:SetPoint("TOPLEFT", head, "TOPLEFT", 116, -6)
+ 
+	frame.customListsButton = CreateFrame("Button", nil, head, "UIPanelButtonTemplate")
+	frame.customListsButton:SetSize(108, 24)
+	frame.customListsButton:SetText("Custom Lists")
+	frame.customListsButton:SetPoint("RIGHT", frame.phase, "LEFT", -8, 0)
+	frame.customListsButton:SetScript("OnClick", function()
+		if ns.ToggleCustomLists then
+			ns.ToggleCustomLists(true)
+		end
+	end)
 
 	local tabRule = Fill(head, "BORDER", 0.50, 0.36, 0.16, 0.75)
 	tabRule:SetPoint("BOTTOMLEFT", 8, 0)
