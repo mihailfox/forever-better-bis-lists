@@ -714,13 +714,16 @@ local function OpenTransfer(mode)
             return
         end
         transferFrame.edit:SetText(exported)
-        transferFrame.edit:SetFocus()
-        transferFrame.edit:HighlightText()
     else
         transferFrame.edit:SetText("")
-        transferFrame.edit:SetFocus()
     end
     transferFrame:Show()
+    transferFrame.edit:SetFocus()
+    if mode == "export" then
+        transferFrame.edit:HighlightText()
+    else
+        transferFrame.edit:SetCursorPosition(0)
+    end
 end
 
 local function Create()
