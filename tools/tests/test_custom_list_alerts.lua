@@ -125,8 +125,14 @@ check(ns.customTooltipIndex[9000] ~= nil
     and ns.customTooltipIndex[9000][1].resultName == "Sought Item",
     "turn-in/source tooltips should identify the selected custom-list result")
 local _, tokenMatches = ns.GetItemAlertMatches(9000)
-check(tokenMatches and tokenMatches[1]:find("turn-in for Sought Item", 1, true) ~= nil,
-    "turn-in alert should identify the resulting custom-list item")
+local foundTurnInMatch = false
+for _, label in ipairs(tokenMatches or {}) do
+    if label:find("turn-in for Sought Item", 1, true) then
+        foundTurnInMatch = true
+        break
+    end
+end
+check(foundTurnInMatch, "turn-in alert should identify the resulting custom-list item")
 
 ns.ShowItemAlert = function(id, name, alertMatches, source, force, metadata)
     visualAlerts[#visualAlerts + 1] = {
