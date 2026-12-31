@@ -88,6 +88,11 @@ local function cleanItems(items)
     return result
 end
 
+local LEGACY_RACE_FACTIONS = {
+    Human = "Alliance", Dwarf = "Alliance", ["Night Elf"] = "Alliance", Gnome = "Alliance",
+    Orc = "Horde", Undead = "Horde", Tauren = "Horde", Troll = "Horde",
+}
+
 local function normalizeList(id, raw)
     if type(id) ~= "string" or id == "" or type(raw) ~= "table" then
         return nil
@@ -99,9 +104,11 @@ local function normalizeList(id, raw)
     local name = normalizedName(raw.name)
     if name == "" then name = "Untitled List" end
 
-    -- Schema v1 stored an optional character refinement. It is intentionally discarded;
-    -- legacy lists migrate to the active character's faction.
+    -- Schema v1 stored an optional race value. Convert known old values to their
+    -- faction to preserve list intent; neutral Skyborne entries inherit the active
+    -- character's faction. The old field is never retained.
     local faction = ns.ClassProfiles.NormalizeFaction(raw.faction)
+        or LEGACY_RACE_FACTIONS[raw.race]
         or currentFaction() or "Alliance"
 
     return {
