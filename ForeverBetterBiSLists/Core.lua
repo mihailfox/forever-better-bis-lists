@@ -332,7 +332,7 @@ local function Notify(id,source,eventKey)
  if a.visual and not ns.data.items[id] and customRows and #customRows>0 and ns.CustomLists then
   local resolving=true
   metadata=ns.CustomLists.ResolveItem(id,function(resolved)
-   resolving=false
+   if resolving then return end
    local current=ns.db and ns.db.alerts
    if not resolved or not current or not current.enabled or not current.visual
       or (source=="drop" and not current.drops)
