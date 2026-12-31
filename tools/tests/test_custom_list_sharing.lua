@@ -6,6 +6,8 @@ local clients = {}
 local createdFrames = {}
 local now = 100
 local sentPackets = {}
+local chatMessagingLocked = false
+local outgoingMessagesRestricted = false
 
 UnitName = function(unit)
     if unit == "player" then return activePlayer end
@@ -31,25 +33,43 @@ CreateFrame = function()
     return frame
 end
 
+local function captureAddonMessage(prefix, message, channel, target, logged)
+    assert(#message <= 255, "addon message exceeded 255 bytes")
+    sentPackets[#sentPackets + 1] = {
+        from = activePlayer,
+        to = target,
+        prefix = prefix,
+        message = message,
+        channel = channel,
+        logged = logged == true,
+    }
+    local recipient = clients[target]
+    if recipient then
+        local previous = activePlayer
+        activePlayer = target
+        recipient.share.OnAddonMessage(prefix, message, channel, previous)
+        activePlayer = previous
+    end
+    return Enum.SendAddonMessageResult.Success
+end
+
+Enum = {
+    SendAddonMessageResult = {
+        Success = 0,
+        AddOnMessageLockdown = 11,
+        AddonMessageThrottle = 3,
+        TargetOffline = 12,
+    },
+}
 C_ChatInfo = {
     RegisterAddonMessagePrefix = function() return true end,
+    InChatMessagingLockdown = function() return chatMessagingLocked end,
+    AreOutgoingAddonChatMessagesRestricted = function() return outgoingMessagesRestricted end,
+    SendAddonMessageLogged = function(prefix, message, channel, target)
+        return captureAddonMessage(prefix, message, channel, target, true)
+    end,
     SendAddonMessage = function(prefix, message, channel, target)
-        assert(#message <= 255, "addon message exceeded 255 bytes")
-        sentPackets[#sentPackets + 1] = {
-            from = activePlayer,
-            to = target,
-            prefix = prefix,
-            message = message,
-            channel = channel,
-        }
-        local recipient = clients[target]
-        if recipient then
-            local previous = activePlayer
-            activePlayer = target
-            recipient.share.OnAddonMessage(prefix, message, channel, previous)
-            activePlayer = previous
-        end
-        return true
+        return captureAddonMessage(prefix, message, channel, target, false)
     end,
 }
 
@@ -76,6 +96,7 @@ local function createClient(name)
         ns = ns,
         share = ns.CustomListsShare,
         queueFrame = createdFrames[#createdFrames],
+        eventFrame = createdFrames[#createdFrames - 1],
     }
     clients[name] = client
     return client
@@ -83,6 +104,9 @@ end
 
 local sender = createClient("Sender")
 local receiver = createClient("Receiver")
+check(sender.eventFrame.events.CHAT_MSG_ADDON_LOGGED == true
+    and sender.eventFrame.events.CHAT_MSG_ADDON == true,
+    "clients should listen for both logged and legacy addon-message events")
 
 activePlayer = "Sender"
 local list = assert(sender.ns.CustomLists.CreateList("Share Test", "WARRIOR", "Alliance"))
@@ -143,6 +167,27 @@ check(#sentPackets > 0, "sharing should use addon whisper messages")
 for _, packet in ipairs(sentPackets) do
     check(packet.prefix == "FBISL" and packet.channel == "WHISPER",
         "all share messages should use the registered private addon prefix over WHISPER")
+    check(packet.logged == true,
+        "user-generated list data should use the logged addon-message API when available")
 end
+
+-- Messaging lockdown and realm-level restrictions should fail before sending.
+activePlayer = "Sender"
+local previousPacketCount = #sentPackets
+chatMessagingLocked = true
+local lockdownSent, lockdownError = sender.share.Send(list.id, "Receiver")
+check(lockdownSent == false and tostring(lockdownError):find("blocked", 1, true) ~= nil,
+    "sharing should report the current chat messaging lockdown")
+check(#sentPackets == previousPacketCount,
+    "chat lockdown should prevent any addon message from being transmitted")
+chatMessagingLocked = false
+
+outgoingMessagesRestricted = true
+local restrictedSent, restrictedError = sender.share.Send(list.id, "Receiver")
+check(restrictedSent == false and tostring(restrictedError):find("restricts", 1, true) ~= nil,
+    "sharing should report realm-level outgoing addon-message restrictions")
+check(#sentPackets == previousPacketCount,
+    "realm-level restrictions should prevent any addon message from being transmitted")
+outgoingMessagesRestricted = false
 
 print("Custom list sharing integration tests passed.")
