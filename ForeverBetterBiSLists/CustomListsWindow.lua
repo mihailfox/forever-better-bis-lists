@@ -1059,49 +1059,76 @@ end
 
 
 local sharePromptFrame
-function ns.PromptCustomListShare(offer, respond)
-    if not sharePromptFrame then
-        sharePromptFrame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-        sharePromptFrame:SetSize(430, 190)
-        sharePromptFrame:SetPoint("CENTER")
-        sharePromptFrame:SetFrameStrata("FULLSCREEN_DIALOG")
-        sharePromptFrame:SetToplevel(true)
-        sharePromptFrame:SetClampedToScreen(true)
-        sharePromptFrame:SetBackdrop({
-            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 14,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 },
-        })
-        sharePromptFrame:SetBackdropColor(1, 1, 1, 0.99)
-        sharePromptFrame:SetBackdropBorderColor(0.58, 0.43, 0.20, 0.95)
+local sharePromptQueue = {}
+local showNextSharePrompt
 
-        local title = Text(sharePromptFrame, "INCOMING CUSTOM LIST", "GameFontNormalLarge")
-        title:SetPoint("TOPLEFT", 18, -18)
-        title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-        sharePromptFrame.message = Text(sharePromptFrame, "", "GameFontHighlight")
-        sharePromptFrame.message:SetPoint("TOPLEFT", 18, -52)
-        sharePromptFrame.message:SetWidth(390)
-        sharePromptFrame.message:SetWordWrap(true)
+local function finishSharePrompt(accepted)
+    if not sharePromptFrame then return end
+    local respond = sharePromptFrame.respond
+    sharePromptFrame.respond = nil
+    sharePromptFrame:Hide()
+    if respond then respond(accepted == true) end
+    if showNextSharePrompt then showNextSharePrompt() end
+end
 
-        local accept = Button(sharePromptFrame, "Accept & Import", 130, function()
-            sharePromptFrame:Hide()
-            if sharePromptFrame.respond then sharePromptFrame.respond(true) end
-        end)
-        accept:SetPoint("BOTTOMLEFT", 18, 18)
-        local decline = Button(sharePromptFrame, "Decline", 90, function()
-            sharePromptFrame:Hide()
-            if sharePromptFrame.respond then sharePromptFrame.respond(false) end
-        end)
-        decline:SetPoint("BOTTOMRIGHT", -18, 18)
-        sharePromptFrame:Hide()
-    end
+local function CreateSharePromptFrame()
+    if sharePromptFrame then return end
 
-    sharePromptFrame.respond = respond
+    sharePromptFrame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    sharePromptFrame:SetSize(430, 190)
+    sharePromptFrame:SetPoint("CENTER")
+    sharePromptFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+    sharePromptFrame:SetToplevel(true)
+    sharePromptFrame:SetClampedToScreen(true)
+    sharePromptFrame:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 14,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    sharePromptFrame:SetBackdropColor(1, 1, 1, 0.99)
+    sharePromptFrame:SetBackdropBorderColor(0.58, 0.43, 0.20, 0.95)
+
+    local title = Text(sharePromptFrame, "INCOMING CUSTOM LIST", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 18, -18)
+    title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    sharePromptFrame.message = Text(sharePromptFrame, "", "GameFontHighlight")
+    sharePromptFrame.message:SetPoint("TOPLEFT", 18, -52)
+    sharePromptFrame.message:SetWidth(390)
+    sharePromptFrame.message:SetWordWrap(true)
+
+    local accept = Button(sharePromptFrame, "Accept & Import", 130, function()
+        finishSharePrompt(true)
+    end)
+    accept:SetPoint("BOTTOMLEFT", 18, 18)
+    local decline = Button(sharePromptFrame, "Decline", 90, function()
+        finishSharePrompt(false)
+    end)
+    decline:SetPoint("BOTTOMRIGHT", -18, 18)
+    sharePromptFrame:Hide()
+end
+
+showNextSharePrompt = function()
+    CreateSharePromptFrame()
+    if sharePromptFrame:IsShown() then return end
+
+    local nextPrompt = table.remove(sharePromptQueue, 1)
+    if not nextPrompt then return end
+
+    local offer = nextPrompt.offer
+    sharePromptFrame.respond = nextPrompt.respond
     sharePromptFrame.message:SetText(("%s wants to send you the custom list \"%s\" (%d items). Accepting imports a new copy; it does not overwrite your lists."):format(
         tostring(offer.sender), tostring(offer.listName), tonumber(offer.itemCount) or 0
     ))
     sharePromptFrame:Show()
+end
+
+function ns.PromptCustomListShare(offer, respond)
+    sharePromptQueue[#sharePromptQueue + 1] = {
+        offer = offer,
+        respond = respond,
+    }
+    showNextSharePrompt()
 end
 
 function ns.OnCustomListShareStatus(message, isError)
