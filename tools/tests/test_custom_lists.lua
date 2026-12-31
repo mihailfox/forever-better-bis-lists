@@ -84,6 +84,14 @@ check(profiles.GetWeaponStatus("WARRIOR", "Night Elf", "daggers") == "available"
     "Night Elf Warriors start with Daggers")
 check(profiles.GetWeaponStatus("HUNTER", "Tauren", "guns") == "available",
     "Tauren Hunters start with Guns")
+check(profiles.NormalizeRace("HUNTER", "Human") == "Human",
+    "Human should be a selectable Hunter race profile")
+check(profiles.GetWeaponStatus("HUNTER", "Human", "bows") == "unsupported",
+    "Human Hunters cannot use Bows in the published race matrix")
+check(profiles.GetWeaponStatus("HUNTER", "Human", "crossbows") == "trainable",
+    "Human Hunters can train Crossbows")
+check(profiles.GetWeaponStatus("WARRIOR", "Troll", "one_hand_swords") == "trainable",
+    "Troll Warriors train rather than start with One-Handed Swords")
 check(profiles.GetWeaponStatus("HUNTER", "Orc", "bows") == "available",
     "Orc Hunters start with Bows")
 check(profiles.GetWeaponStatus("DRUID", "Tauren", "one_hand_maces") == "available",
@@ -184,6 +192,17 @@ check(lists.Initialize(db) == true, "custom list store should initialize")
 check(#lists.GetAll() == 1, "invalid and dangling lists should be removed")
 check(#lists.GetList("custom-000001").items == 2, "invalid and duplicate items should be cleaned")
 check(db.alerts.customListIDs.ghost == nil, "dangling notification references should be removed")
+
+db.customLists.byID["legacy-mage"] = {
+    name = "Legacy Mage",
+    class = "MAGE",
+    race = "Human",
+    items = {},
+}
+db.customLists.order[#db.customLists.order + 1] = "legacy-mage"
+check(lists.Initialize(db) == true, "legacy race refinement cleanup should initialize")
+check(lists.GetList("legacy-mage").race == nil,
+    "legacy race values should be removed from classes without race-dependent weapon profiles")
 
 local created, err = lists.CreateList("Raid Utility", "DRUID", "Night Elf")
 check(created ~= nil, "list creation failed: " .. tostring(err))
