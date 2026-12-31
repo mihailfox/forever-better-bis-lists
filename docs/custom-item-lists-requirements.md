@@ -6,7 +6,7 @@
 
 ## 1. Goal
 
-Add user-managed item lists that can be created, edited and viewed in-game. Each list starts from a selected character class so the editor can show the equipment categories that class can use or train to use. Examples include Hunter ranged weapons, Druid idols, Paladin librams and Shaman totems.
+Add user-managed item lists that can be created, edited and viewed in-game. Each list stores a selected character class and faction so the editor can show a faction-aware equipment profile. The addon detects the active character's faction automatically and uses it as the default for new lists. Examples include Hunter ranged weapons, Druid idols, Paladin librams and Shaman totems.
 
 A user can select one or more saved custom lists in the notification options. Items in selected lists become eligible for the existing group-loot and quest-reward notifications. Selected custom-list membership should also be reflected in item tooltips, following the existing rule that tooltip matches follow notification targets.
 
@@ -19,8 +19,8 @@ Custom lists supplement the Wowhead-derived BiS guides. They must not replace, m
 - Multiple named, user-owned lists.
 - One required base class per list; multiple lists may belong to the same class.
 - A class equipment profile that guides item selection and categorization.
-- Optional race refinement only for classes whose published Forever weapon-skill matrix changes by race (currently Warrior, Hunter and Druid).
-- No race field for classes whose documented weapon-skill matrix is identical across their supported races.
+- A required faction (Alliance or Horde) for each list. New lists default to the active character's automatically detected faction; users can override it for alternate characters.
+- Faction-level equipment profiles that aggregate the current class/faction character combinations. The designer never asks users to select a race.
 - Adding/removing items and maintaining a user-defined order.
 - In-game list management and browsing.
 - Independent custom-list selection in Notification Options.
@@ -48,15 +48,15 @@ The user must be able to:
 2. Create a new list.
 3. Enter a list name.
 4. Select one of the nine supported classes as the starting class.
-5. Optionally select a race when the class has documented race-dependent weapon access. The current matrix exposes race selection for Warrior, Hunter and Druid only. Leaving race unset preserves race-dependent categories as such rather than assuming a specific character race.
-6. Review the class equipment profile before adding items.
+5. Use the automatically detected current faction (Alliance or Horde), which is preselected for a new list. Allow the user to switch factions for a list intended for another character.
+6. Review the class-and-faction equipment profile before adding items.
 7. Save the list.
 
 Multiple lists per class must be supported. A list name must be unique within its class; the underlying list ID must remain stable when the list is renamed.
 
 ### 3.2 Class equipment profile
 
-The selected class must provide a structured, visible starting point for item eligibility. It should cover:
+The selected class and faction must provide a structured, visible starting point for item eligibility. It should cover:
 
 - **Armor:** Cloth, Leather, Mail and Plate, including level-gated proficiency where applicable.
 - **Weapons:** one- and two-handed Axes, Maces and Swords; Daggers; Fist Weapons; Polearms; Staves; Bows; Crossbows; Guns; Thrown weapons; and Wands.
@@ -72,7 +72,7 @@ The profile should distinguish at least these states:
 | Trainable | The class can learn the relevant weapon skill. |
 | Level-gated | The proficiency becomes available after a required level/trainer milestone. |
 | Talent-gated | The equipment requires a specific talent in addition to class proficiency. |
-| Race-dependent | Access depends on race or the race-specific training path. |
+| Character-dependent | The faction contains supported character combinations with different access; the faction-only profile cannot resolve the individual character. |
 | Unsupported | The class cannot use this category. |
 | Unknown | The item cannot be classified confidently from available metadata. |
 
@@ -80,10 +80,12 @@ The editor should show concise explanations for trainable, level-gated or race-d
 
 **Compatibility model requirements:**
 
-- Keep class equipment rules in a data-driven profile, separate from the UI and notification code.
-- Model weapon proficiency at class level and, where required, refine it by race. The current Forever weapon tables require race refinement for Warrior, Hunter and Druid; the published matrices for Paladin, Priest, Rogue, Shaman, Mage and Warlock do not currently require a race choice.
-- Treat "Default" versus "Trainable" as a training-status distinction, not a difference in eventual item eligibility. Race selection matters when it changes whether a category is usable at all, or when the user wants the precise starting/training status.
-- Do not use this race field to score racial combat bonuses. Forever's weapon-specialization racial traits are combat-stat effects, not weapon-proficiency eligibility.
+- Keep class and faction equipment rules in a data-driven profile, separate from the UI and notification code.
+- The profile API accepts class and faction only. It must not expose a race picker, persist a race field, or require race selection.
+- Automatically detect the active faction with `UnitFactionGroup("player")`. Use that value as the default for new lists, while allowing a manual Alliance/Horde override for lists targeting other characters.
+- Build faction profiles from the currently supported class/faction character combinations. Where weapon access is mixed within one faction, report **Character-dependent** rather than claiming the category is universally usable or unsupported.
+- Treat "Default" versus "Trainable" as a training-status distinction. If all supported character combinations in a faction can use a category but some must train it, summarize the faction profile as Trainable.
+- Faction-specific weapon trainer locations should be considered separately from character weapon eligibility. The trainer network differs between Alliance and Horde, but the availability of a faction trainer alone does not establish that every character of that faction can use every weapon.
 - Model level requirements for armor proficiencies (for example, Mail or Plate training at level 40 where applicable in WoW: Forever).
 - Model talent-gated weapon access separately from ordinary weapon training. Current Forever weapon-skill tables list Shaman two-handed axes and maces as trainable; do not mark them talent-gated without a current in-game or official reference confirming that restriction.
 - Treat the profile as a practical eligibility guide, not an unconditional guarantee that every individual item is equipable. Item-level class/race restrictions and unusual requirements still need to be respected.
@@ -172,7 +174,7 @@ db.customLists = {
             id = "custom-1",
             name = "Raid Utility",
             class = "DRUID",
-            race = nil,
+            faction = "Alliance",
             items = {
                 { itemID = 22397, note = "Example note" },
             },
@@ -200,7 +202,7 @@ Requirements:
 
 Keep responsibilities separated:
 
-1. **Class equipment profiles** — data-only definitions for armor, weapon skills, race variants, level gates, shields, off-hand items and relic categories.
+1. **Class equipment profiles** — data-only definitions for armor, weapon skills, faction-level summaries, level gates, shields, off-hand items and relic categories.
 2. **Custom list storage** — CRUD, validation, stable IDs, ordering and SavedVariables migration.
 3. **Item resolver** — parses hyperlinks/IDs, requests client item data, tracks pending metadata and refreshes the UI.
 4. **Custom list UI** — list manager, class profile summary and item editor.
@@ -217,7 +219,7 @@ The feature is complete when all of the following hold:
 2. Selecting a class displays its supported armor, weapon, off-hand and relic categories.
 3. Druid profiles identify Idols, Paladin profiles identify Librams, and Shaman profiles identify Totems as class relics rather than ordinary ranged weapons.
 4. Hunter profiles include the appropriate ranged weapon categories.
-5. Weapon-training differences by class and race, and level-gated armor proficiency, are represented without presenting untrainable categories as usable.
+5. Faction-level weapon-training summaries and level-gated armor proficiency are represented without presenting mixed character access as universally usable.
 6. A user can add an item by hyperlink or ID, see its resolved metadata when available, add a note, reorder it and remove it.
 7. Lists and their order survive `/reload` and client restart.
 8. Selecting a custom list in Notification Options causes its items to match the enabled group-loot and quest-reward notification sources.
@@ -233,8 +235,8 @@ The feature is complete when all of the following hold:
 
 ### Phase 1 — Data foundation
 
-- Define and test class equipment profiles for all nine supported classes.
-- Include race-specific weapon training and armor level gates where verified for WoW: Forever.
+- Define and test class/faction equipment profiles for all nine supported classes and both factions.
+- Include faction-level aggregation of weapon training and armor level gates where verified for WoW: Forever.
 - Add custom list SavedVariables schema, migration and CRUD helpers.
 - Add item hyperlink/ID parsing and asynchronous metadata resolution.
 
@@ -253,7 +255,7 @@ The feature is complete when all of the following hold:
 
 ### Phase 4 — Verification and polish
 
-- Add tests for every class profile, race variation, level gate, talent gate and relic category.
+- Add tests for every class/faction profile, character-dependent weapon category, level gate, talent gate and relic category.
 - Add tests for SavedVariables migration, item resolution, duplicate handling, notifications, tooltip independence and de-duplication.
 - Verify in-game with at least one class that has a ranged weapon (Hunter) and each relic class (Druid, Paladin, Shaman).
 - Confirm the existing BiS guide flows are unchanged.
@@ -262,11 +264,11 @@ The feature is complete when all of the following hold:
 
 The profile definitions should be checked against WoW: Forever information, not copied blindly from generic Retail-era class rules.
 
-- [WoW: Forever — Weapon Trainer & Skill Guide](https://www.wowhead.com/forever/guide/classes/weapon-trainer-skill-locations) — current weapon-skill matrices by class and race; shows meaningful race variation for Warrior, Hunter and Druid, and Shaman two-handed axes/maces as trainable.
+- [WoW: Forever — Weapon Trainer & Skill Guide](https://www.wowhead.com/forever/guide/classes/weapon-trainer-skill-locations) — faction-specific trainer networks and class/character weapon-skill matrices. The designer aggregates any mixed access within a faction as Character-dependent; Shaman two-handed axes/maces are trainable.
 - [WoW: Forever — Hunter Leveling Guide](https://www.wowhead.com/forever/guide/classes/hunter/leveling-guide) — Hunter ranged and melee weapon categories, exclusions, and Mail training.
 - [WoW: Forever — Druid class page](https://www.wowhead.com/forever/class=11/druid) — Druid weapon capabilities and Idol relic slot.
 - [WoW: Forever — Paladin class page](https://www.wowhead.com/forever/class=2/paladin) — Libram relics and armor proficiencies.
 - [WoW: Forever — Shaman class page](https://www.wowhead.com/forever/class=7/shaman) — Totem relics and armor proficiencies.
-- [Blizzard — WoW Classic primer](https://worldofwarcraft.blizzard.com/en-us/news/23090134) — weapon skills and class-specific training context.
+- [Blizzard — Return to Azeroth in World of Warcraft: Forever](https://news.blizzard.com/en-us/article/24315643/return-to-azeroth-in-world-of-warcraft-forever) — current playable class/faction combinations and Skyborne faction choice.
 
 The reference pages are starting points for verification. The final profiles should be reviewed against the current WoW: Forever class/race/trainer behavior before they are treated as authoritative.
