@@ -73,8 +73,27 @@ local function sendPacket(target, message)
         return false, "share packet exceeds the 255-byte addon-message limit"
     end
 
+    if C_ChatInfo and type(C_ChatInfo.InChatMessagingLockdown) == "function" then
+        local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+        if ok and locked == true then
+            return false, "addon messaging is blocked in this instance or encounter; use Export/Import instead"
+        end
+    end
+
+    if C_ChatInfo and type(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted) == "function" then
+        local ok, restricted = pcall(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted)
+        if ok and restricted == true then
+            return false, "this realm currently restricts outgoing addon messages; use Export/Import instead"
+        end
+    end
+
     local sender
-    if C_ChatInfo and type(C_ChatInfo.SendAddonMessage) == "function" then
+    if C_ChatInfo and type(C_ChatInfo.SendAddonMessageLogged) == "function" then
+        -- Custom list names and notes are user-generated text. Forever exposes this
+        -- logged transport so recipients can report abusive addon messages.
+        sender = C_ChatInfo.SendAddonMessageLogged
+    elseif C_ChatInfo and type(C_ChatInfo.SendAddonMessage) == "function" then
+        -- Compatibility fallback for clients predating the logged API.
         sender = C_ChatInfo.SendAddonMessage
     elseif type(SendAddonMessage) == "function" then
         sender = SendAddonMessage
@@ -87,10 +106,21 @@ local function sendPacket(target, message)
         return false, tostring(result)
     end
 
-    local successValue = Enum and Enum.SendAddonMessageResult
-        and Enum.SendAddonMessageResult.Success
+    local sendResults = Enum and Enum.SendAddonMessageResult
+    local successValue = sendResults and sendResults.Success
     if successValue ~= nil and result ~= successValue then
-        return false, "the game client rejected the addon message (possibly due to account restrictions or throttling)"
+        if sendResults.AddOnMessageLockdown ~= nil and result == sendResults.AddOnMessageLockdown then
+            return false, "addon messaging is blocked here; use Export/Import instead"
+        elseif sendResults.AddonMessageThrottle ~= nil and result == sendResults.AddonMessageThrottle then
+            return false, "addon messages are being throttled; wait before trying again"
+        elseif sendResults.TargetOffline ~= nil and result == sendResults.TargetOffline then
+            return false, "the recipient is offline or unavailable for whispers"
+        elseif sendResults.InvalidPrefix ~= nil and result == sendResults.InvalidPrefix then
+            return false, "the addon message prefix was rejected by the client"
+        elseif sendResults.InvalidMessage ~= nil and result == sendResults.InvalidMessage then
+            return false, "the addon message contains unsupported text"
+        end
+        return false, "the game client rejected the addon message (account restrictions or throttling may apply)"
     end
     if result == false then
         return false, "the game client rejected the addon message"
@@ -392,6 +422,7 @@ end
 if type(CreateFrame) == "function" then
     eventFrame = CreateFrame("Frame")
     eventFrame:RegisterEvent("CHAT_MSG_ADDON")
+    eventFrame:RegisterEvent("CHAT_MSG_ADDON_LOGGED")
     eventFrame:SetScript("OnEvent", function(_, _, prefix, message, channel, sender)
         M.OnAddonMessage(prefix, message, channel, sender)
     end)
