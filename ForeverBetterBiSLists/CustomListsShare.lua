@@ -441,7 +441,9 @@ end
 if type(CreateFrame) == "function" then
     eventFrame = CreateFrame("Frame")
     eventFrame:RegisterEvent("CHAT_MSG_ADDON")
-    eventFrame:RegisterEvent("CHAT_MSG_ADDON_LOGGED")
+    -- Logged addon messages were added in Forever 1.60.1. Keep registration
+    -- protected so older clients can still use the legacy fallback.
+    pcall(eventFrame.RegisterEvent, eventFrame, "CHAT_MSG_ADDON_LOGGED")
     eventFrame:SetScript("OnEvent", function(_, _, prefix, message, channel, sender)
         M.OnAddonMessage(prefix, message, channel, sender)
     end)
