@@ -1,0 +1,429 @@
+-- In-game custom-list transfer over the addon WHISPER channel.
+-- Both players must have this addon installed and enabled. Transfers are explicit:
+-- sender offers a list, receiver accepts, then the payload is sent in throttled chunks.
+
+local ADDON, ns = ...
+local M = {}
+
+local PREFIX = "FBISL"
+local CHUNK_SIZE = 220
+local SEND_INTERVAL = 1.10
+local MAX_TRANSFER_BYTES = 32768
+local MAX_CHUNKS = math.ceil(MAX_TRANSFER_BYTES / CHUNK_SIZE)
+local TIMEOUT_SECONDS = 180
+
+local pendingIncoming = {}
+local outgoing
+local queue = {}
+local queueElapsed = 0
+local transferCounter = 0
+local eventFrame
+local queueFrame
+
+local function now()
+    return type(GetTime) == "function" and GetTime() or 0
+end
+
+local function trim(value)
+    if type(value) ~= "string" then return "" end
+    return (value:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function encode(value)
+    return (tostring(value or ""):gsub("([^%w%-%_%.~])", function(character)
+        return string.format("%%%02X", string.byte(character))
+    end))
+end
+
+local function decode(value)
+    if type(value) ~= "string" then return nil end
+    local invalid = value:gsub("%%[%x][%x]", "")
+    if invalid:find("%%", 1, true) then return nil end
+    return (value:gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+    end))
+end
+
+local function checksum(value)
+    local result = 0
+    for index = 1, #value do
+        result = (result * 31 + string.byte(value, index)) % 2147483647
+    end
+    return result
+end
+
+local function playerName()
+    if type(UnitName) == "function" then
+        local name = UnitName("player")
+        if type(name) == "string" then return name end
+    end
+    return nil
+end
+
+local function notify(message, isError)
+    if type(ns.OnCustomListShareStatus) == "function" then
+        ns.OnCustomListShareStatus(message, isError == true)
+    elseif type(print) == "function" then
+        print("|cffffd100BiS Lists|r " .. tostring(message))
+    end
+end
+
+local function sendPacket(target, message)
+    if type(message) ~= "string" or #message > 255 then
+        return false, "share packet exceeds the 255-byte addon-message limit"
+    end
+
+    local sender
+    if C_ChatInfo and type(C_ChatInfo.SendAddonMessage) == "function" then
+        sender = C_ChatInfo.SendAddonMessage
+    elseif type(SendAddonMessage) == "function" then
+        sender = SendAddonMessage
+    else
+        return false, "this game client does not expose the addon-message API"
+    end
+
+    local ok, result = pcall(sender, PREFIX, message, "WHISPER", target)
+    if not ok then
+        return false, tostring(result)
+    end
+
+    local successValue = Enum and Enum.SendAddonMessageResult
+        and Enum.SendAddonMessageResult.Success
+    if successValue ~= nil and result ~= successValue then
+        return false, "the game client rejected the addon message (possibly due to account restrictions or throttling)"
+    end
+    if result == false then
+        return false, "the game client rejected the addon message"
+    end
+    return true
+end
+
+local function newTransferID()
+    transferCounter = (transferCounter + 1) % 100
+    local stamp = type(time) == "function" and time() or math.floor(now() * 1000)
+    return tostring(stamp) .. string.format("%02d", transferCounter)
+end
+
+local function normalizeTarget(target)
+    target = trim(target)
+    if target == "" then return nil, "enter the recipient's character name" end
+    if #target > 64 or target:find("[|%c]") then
+        return nil, "recipient name contains invalid characters"
+    end
+    local ownName = playerName()
+    if ownName and target:lower() == ownName:lower() then
+        return nil, "select another player, not your own character"
+    end
+    return target
+end
+
+local function startChunkQueue(target, transferID, data)
+    local total = math.ceil(#data / CHUNK_SIZE)
+    queue = {}
+    for sequence = 1, total do
+        local first = ((sequence - 1) * CHUNK_SIZE) + 1
+        local chunk = data:sub(first, first + CHUNK_SIZE - 1)
+        local packet = ("D|%s|%d|%s"):format(transferID, sequence, chunk)
+        if #packet > 255 then
+            return false, "share packet exceeds the game client's message limit"
+        end
+        queue[#queue + 1] = packet
+    end
+    queue[#queue + 1] = "E|" .. transferID
+    outgoing.status = "sending"
+    outgoing.created = now()
+    outgoing.totalChunks = total
+    outgoing.nextTarget = target
+    queueElapsed = 0
+    if queueFrame then
+        queueFrame:SetScript("OnUpdate", function(self, elapsed)
+            queueElapsed = queueElapsed + elapsed
+            if queueElapsed < SEND_INTERVAL then return end
+            queueElapsed = 0
+
+            local packet = table.remove(queue, 1)
+            if not packet then
+                self:SetScript("OnUpdate", nil)
+                outgoing.status = "awaiting-confirmation"
+                outgoing.created = now()
+                notify("List data sent. Waiting for the recipient's confirmation.")
+                return
+            end
+
+            local sent, sendError = sendPacket(outgoing.target, packet)
+            if not sent then
+                queue = {}
+                self:SetScript("OnUpdate", nil)
+                outgoing = nil
+                notify("List transfer stopped: " .. tostring(sendError), true)
+            end
+        end)
+    end
+    return true
+end
+
+local function sendReply(target, packet)
+    local ok, err = sendPacket(target, packet)
+    if not ok then notify("Could not reply to list share: " .. tostring(err), true) end
+    return ok
+end
+
+local function finishIncoming(transferID, transfer)
+    local pieces = {}
+    for sequence = 1, transfer.totalChunks do
+        if not transfer.chunks[sequence] then return end
+        pieces[#pieces + 1] = transfer.chunks[sequence]
+    end
+    local data = table.concat(pieces)
+    if #data ~= transfer.bytes or checksum(data) ~= transfer.checksum then
+        sendReply(transfer.sender, "K|" .. transferID .. "|ERR|" .. encode("transfer integrity check failed"))
+        pendingIncoming[transferID] = nil
+        notify("Received list data failed its integrity check.", true)
+        return
+    end
+
+    local parsed, parseError = ns.CustomLists.ParseExport(data)
+    if not parsed then
+        sendReply(transfer.sender, "K|" .. transferID .. "|ERR|" .. encode(parseError or "invalid list"))
+        pendingIncoming[transferID] = nil
+        notify("Received list could not be imported: " .. tostring(parseError), true)
+        return
+    end
+    if parsed.name ~= transfer.listName then
+        sendReply(transfer.sender, "K|" .. transferID .. "|ERR|" .. encode("list name did not match the offer"))
+        pendingIncoming[transferID] = nil
+        notify("Received list did not match its share offer.", true)
+        return
+    end
+
+    local imported, importError = ns.CustomLists.ImportList(data)
+    pendingIncoming[transferID] = nil
+    if not imported then
+        sendReply(transfer.sender, "K|" .. transferID .. "|ERR|" .. encode(importError or "import failed"))
+        notify("Could not import shared list: " .. tostring(importError), true)
+        return
+    end
+
+    sendReply(transfer.sender, "K|" .. transferID .. "|OK|" .. encode(imported.name))
+    notify(("Imported \"%s\" from %s."):format(imported.name, transfer.sender))
+end
+
+function M.Respond(transferID, accepted)
+    local offer = pendingIncoming[transferID]
+    if not offer then return false, "share offer expired" end
+
+    if not accepted then
+        sendReply(offer.sender, "R|" .. transferID)
+        pendingIncoming[transferID] = nil
+        notify("Share offer declined.")
+        return true
+    end
+
+    offer.accepted = true
+    offer.chunks = {}
+    offer.received = 0
+    offer.created = now()
+    local ok, err = sendReply(offer.sender, "A|" .. transferID)
+    if not ok then
+        pendingIncoming[transferID] = nil
+        return false, err
+    end
+    notify("Accepted share offer. Receiving list data.")
+    return true
+end
+
+function M.Send(listID, target)
+    if outgoing then return false, "another list transfer is already in progress" end
+    if not ns.CustomLists then return false, "custom lists are unavailable" end
+
+    local recipient, targetError = normalizeTarget(target)
+    if not recipient then return false, targetError end
+
+    local list = ns.CustomLists.GetList(listID)
+    if not list then return false, "select a list before sharing" end
+
+    local data, exportError = ns.CustomLists.ExportList(listID)
+    if not data then return false, exportError end
+    if #data > MAX_TRANSFER_BYTES then
+        return false, "list is too large for in-game sharing; use Export/Import instead"
+    end
+
+    local total = math.ceil(#data / CHUNK_SIZE)
+    if total < 1 or total > MAX_CHUNKS then
+        return false, "list exceeds the in-game transfer limit"
+    end
+
+    local transferID = newTransferID()
+    local offer = ("O|%s|%d|%d|%d|%s"):format(
+        transferID, #data, checksum(data), total, encode(list.name)
+    )
+    local sent, sendError = sendPacket(recipient, offer)
+    if not sent then
+        return false, tostring(sendError) ..
+            ". Both players need the addon; trial/veteran accounts may be blocked from sending addon messages."
+    end
+
+    outgoing = {
+        id = transferID,
+        target = recipient,
+        listName = list.name,
+        data = data,
+        checksum = checksum(data),
+        bytes = #data,
+        status = "offered",
+        created = now(),
+    }
+    notify(("Share offer sent to %s."):format(recipient))
+    return true, transferID
+end
+
+function M.OnAddonMessage(prefix, message, channel, sender)
+    if prefix ~= PREFIX or channel ~= "WHISPER" or type(message) ~= "string"
+        or type(sender) ~= "string" then
+        return
+    end
+    if #message > 255 then return end
+
+    local command = message:match("^([A-Z])|")
+    local transferID = message:match("^[A-Z]|(%d+)|")
+    if not command or not transferID then return end
+
+    if command == "O" then
+        local bytes, expectedChecksum, total, encodedName =
+            message:match("^O|%d+|(%d+)|(%d+)|(%d+)|(.*)$")
+        bytes, expectedChecksum, total = tonumber(bytes), tonumber(expectedChecksum), tonumber(total)
+        local listName = decode(encodedName)
+        if not bytes or bytes < 1 or bytes > MAX_TRANSFER_BYTES
+            or not expectedChecksum or expectedChecksum < 0
+            or not total or total < 1 or total > MAX_CHUNKS
+            or total ~= math.ceil(bytes / CHUNK_SIZE)
+            or not listName or listName == "" or #listName > 48 then
+            return
+        end
+        if pendingIncoming[transferID] then return end
+
+        local pendingCount = 0
+        for _ in pairs(pendingIncoming) do pendingCount = pendingCount + 1 end
+        if pendingCount >= 3 then return end
+
+        local offer = {
+            id = transferID,
+            sender = sender,
+            bytes = bytes,
+            checksum = expectedChecksum,
+            totalChunks = total,
+            listName = listName,
+            created = now(),
+        }
+        pendingIncoming[transferID] = offer
+        if type(ns.PromptCustomListShare) == "function" then
+            ns.PromptCustomListShare(offer, function(accepted)
+                M.Respond(transferID, accepted == true)
+            end)
+        else
+            notify(("Share offer from %s for \"%s\" is waiting for a decision."):format(sender, listName))
+        end
+        return
+    end
+
+    if command == "A" then
+        if not outgoing or outgoing.id ~= transferID
+            or outgoing.target:lower() ~= sender:lower()
+            or outgoing.status ~= "offered" then
+            return
+        end
+        local ok, err = startChunkQueue(outgoing.target, transferID, outgoing.data)
+        if not ok then
+            outgoing = nil
+            notify("Could not start list transfer: " .. tostring(err), true)
+        else
+            notify("Recipient accepted. Sending list data in throttled chunks.")
+        end
+        return
+    end
+
+    if command == "R" then
+        if outgoing and outgoing.id == transferID
+            and outgoing.target:lower() == sender:lower() then
+            outgoing = nil
+            queue = {}
+            if queueFrame then queueFrame:SetScript("OnUpdate", nil) end
+            notify(sender .. " declined the list share.")
+        end
+        return
+    end
+
+    if command == "D" then
+        local sequence, chunk = message:match("^D|%d+|(%d+)|(.*)$")
+        sequence = tonumber(sequence)
+        local transfer = pendingIncoming[transferID]
+        if not transfer or not transfer.accepted or transfer.sender:lower() ~= sender:lower()
+            or not sequence or sequence < 1 or sequence > transfer.totalChunks
+            or type(chunk) ~= "string" or #chunk > CHUNK_SIZE then
+            return
+        end
+        if not transfer.chunks[sequence] then
+            transfer.chunks[sequence] = chunk
+            transfer.received = transfer.received + 1
+        end
+        if transfer.ended and transfer.received == transfer.totalChunks then
+            finishIncoming(transferID, transfer)
+        end
+        return
+    end
+
+    if command == "E" then
+        local transfer = pendingIncoming[transferID]
+        if not transfer or transfer.sender:lower() ~= sender:lower() then return end
+        transfer.ended = true
+        if transfer.received == transfer.totalChunks then
+            finishIncoming(transferID, transfer)
+        end
+        return
+    end
+
+    if command == "K" then
+        if not outgoing or outgoing.id ~= transferID
+            or outgoing.target:lower() ~= sender:lower() then
+            return
+        end
+        local status, detail = message:match("^K|%d+|([A-Z]+)|(.*)$")
+        if status == "OK" then
+            notify(("Shared \"%s\" successfully with %s."):format(outgoing.listName, sender))
+        else
+            notify(("Share with %s failed: %s"):format(sender, decode(detail) or "unknown error"), true)
+        end
+        outgoing = nil
+        queue = {}
+        if queueFrame then queueFrame:SetScript("OnUpdate", nil) end
+        return
+    end
+end
+
+local function registerPrefix()
+    local register
+    if C_ChatInfo and type(C_ChatInfo.RegisterAddonMessagePrefix) == "function" then
+        register = C_ChatInfo.RegisterAddonMessagePrefix
+    elseif type(RegisterAddonMessagePrefix) == "function" then
+        register = RegisterAddonMessagePrefix
+    end
+    if register then pcall(register, PREFIX) end
+end
+
+if type(CreateFrame) == "function" then
+    eventFrame = CreateFrame("Frame")
+    eventFrame:RegisterEvent("CHAT_MSG_ADDON")
+    eventFrame:SetScript("OnEvent", function(_, _, prefix, message, channel, sender)
+        M.OnAddonMessage(prefix, message, channel, sender)
+    end)
+
+    queueFrame = CreateFrame("Frame")
+    queueFrame:SetScript("OnUpdate", nil)
+end
+
+registerPrefix()
+
+M.PREFIX = PREFIX
+M.MAX_TRANSFER_BYTES = MAX_TRANSFER_BYTES
+M.OnAddonMessage = M.OnAddonMessage
+ns.CustomListsShare = M
