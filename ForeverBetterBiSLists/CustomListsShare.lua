@@ -445,6 +445,12 @@ if type(CreateFrame) == "function" then
     -- protected so older clients can still use the legacy fallback.
     pcall(eventFrame.RegisterEvent, eventFrame, "CHAT_MSG_ADDON_LOGGED")
     eventFrame:SetScript("OnEvent", function(_, _, prefix, message, channel, sender)
+        -- Chat payload fields can be restricted/secret during chat lockdown. Ignore
+        -- addon-share traffic until the client allows chat messaging again.
+        if C_ChatInfo and type(C_ChatInfo.InChatMessagingLockdown) == "function" then
+            local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+            if ok and locked == true then return end
+        end
         M.OnAddonMessage(prefix, message, channel, sender)
     end)
 
