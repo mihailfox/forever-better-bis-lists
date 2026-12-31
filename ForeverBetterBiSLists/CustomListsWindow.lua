@@ -1,0 +1,755 @@
+-- In-game manager for user-created item lists.
+-- Notifications are intentionally handled by the later alert-integration stage.
+
+local ADDON, ns = ...
+local FRAME_NAME = "ForeverBetterBiSListsCustomWindow"
+local WIDTH, HEIGHT = 960, 650
+local LIST_ROWS, ITEM_ROWS = 11, 12
+local LIST_ROW_H, ITEM_ROW_H = 28, 31
+local GOLD = { 1, 0.82, 0.42 }
+
+local frame
+local selectedID
+local listOffset, itemOffset = 0, 0
+local listRows, itemRows = {}, {}
+local requestedItems = {}
+local currentClass, currentRace
+local deleteConfirm = false
+
+local function Fill(parent, layer, r, g, b, a)
+    local texture = parent:CreateTexture(nil, layer or "BACKGROUND")
+    texture:SetColorTexture(r, g, b, a or 1)
+    return texture
+end
+
+local function Text(parent, value, template, justify)
+    local font = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlight")
+    font:SetText(value or "")
+    font:SetJustifyH(justify or "LEFT")
+    font:SetWordWrap(false)
+    return font
+end
+
+local function Button(parent, label, width, onClick)
+    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    button:SetSize(width or 80, 24)
+    button:SetText(label)
+    button:SetScript("OnClick", onClick)
+    return button
+end
+
+local function EditBox(parent, width, height, placeholder)
+    local edit = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    edit:SetAutoFocus(false)
+    edit:SetSize(width, height or 24)
+    edit:SetTextInsets(6, 6, 2, 2)
+    if placeholder and edit.SetText then
+        edit:SetText("")
+        edit.placeholderText = placeholder
+    end
+    edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    edit:SetScript("OnEditFocusGained", function(self)
+        if self.placeholderText and self:GetText() == self.placeholderText then
+            self:SetText("")
+        end
+    end)
+    return edit
+end
+
+local function ClassLabel(class)
+    return ns.CLASS_NAMES and ns.CLASS_NAMES[class] or class or "Unknown"
+end
+
+local function ClassOptions()
+    local result = {}
+    local order = ns.ClassProfiles.GetClassOrder()
+    for _, class in ipairs(order) do
+        result[#result + 1] = { value = class, label = ClassLabel(class) }
+    end
+    return result
+end
+
+local function RaceOptions(class)
+    local result = { { value = "", label = "Any race" } }
+    for _, race in ipairs(ns.ClassProfiles.GetRaceOptions(class)) do
+        result[#result + 1] = { value = race, label = race }
+    end
+    return result
+end
+
+local function CreatePicker(parent, width, optionsProvider, onSelect)
+    local picker = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    picker:SetSize(width, 25)
+    picker.value = nil
+    picker.label = ""
+
+    local menu = CreateFrame("Frame", nil, picker, "BackdropTemplate")
+    menu:SetFrameStrata("DIALOG")
+    menu:SetFrameLevel(picker:GetFrameLevel() + 20)
+    menu:SetPoint("TOPLEFT", picker, "BOTTOMLEFT", 0, -2)
+    menu:EnableMouse(true)
+    menu:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = false,
+        edgeSize = 10,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    menu:SetBackdropColor(0.025, 0.018, 0.010, 0.99)
+    menu:SetBackdropBorderColor(0.50, 0.36, 0.16, 0.95)
+    menu.items = {}
+
+    local function RefreshMenu()
+        local options = optionsProvider() or {}
+        menu:SetHeight(math.max(26, #options * 24 + 2))
+        menu:SetWidth(width)
+        for index, option in ipairs(options) do
+            local item = menu.items[index]
+            if not item then
+                item = CreateFrame("Button", nil, menu)
+                item:SetHeight(24)
+                item.highlight = Fill(item, "HIGHLIGHT", 1, 0.78, 0.22, 0.12)
+                item.highlight:SetAllPoints()
+                item.text = Text(item, "", "GameFontHighlightSmall")
+                item.text:SetPoint("LEFT", 8, 0)
+                menu.items[index] = item
+            end
+            item:ClearAllPoints()
+            item:SetWidth(width - 4)
+            item:SetPoint("TOPLEFT", menu, "TOPLEFT", 2, -1 - ((index - 1) * 24))
+            item.text:SetText(option.label)
+            item.optionValue = option.value
+            item:SetScript("OnClick", function(self)
+                menu:Hide()
+                picker:SetValue(self.optionValue, option.label)
+                onSelect(self.optionValue)
+            end)
+            item:Show()
+        end
+        for index = #options + 1, #menu.items do
+            menu.items[index]:Hide()
+        end
+    end
+
+    function picker:SetValue(value, label)
+        self.value = value
+        self.label = label or tostring(value or "")
+        self:SetText(self.label)
+    end
+
+    function picker:RefreshOptions()
+        RefreshMenu()
+    end
+
+    picker:SetScript("OnClick", function()
+        RefreshMenu()
+        menu:SetShown(not menu:IsShown())
+    end)
+    picker.menu = menu
+    return picker
+end
+
+local function SelectList(id)
+    selectedID = id
+    itemOffset = 0
+    deleteConfirm = false
+    if frame and frame.nameEdit then
+        local list = id and ns.CustomLists.GetList(id)
+        frame.nameEdit:SetText(list and list.name or "")
+    end
+    if frame then
+        frame.deleteButton:SetText("Delete")
+    end
+    if ns.RefreshCustomLists then
+        ns.RefreshCustomLists()
+    end
+end
+
+local function SetStatus(message, isError)
+    if not frame or not frame.status then return end
+    frame.status:SetText(message or "")
+    if isError then
+        frame.status:SetTextColor(1, 0.40, 0.32)
+    else
+        frame.status:SetTextColor(0.60, 0.82, 0.60)
+    end
+end
+
+local function SaveNote(itemID, editBox)
+    if not selectedID then return end
+    local ok, err = ns.CustomLists.SetItemNote(selectedID, itemID, editBox:GetText())
+    if not ok then
+        SetStatus(err or "Could not save note.", true)
+        return
+    end
+    editBox:ClearFocus()
+    SetStatus("Item note saved.")
+    ns.RefreshCustomLists()
+end
+
+local STATUS = {
+    available = { "Usable", "55d16a" },
+    trainable = { "Trainable", "66bbff" },
+    level_gated = { "Level gated", "ffcc66" },
+    talent_gated = { "Talent required", "ffcc66" },
+    race_dependent = { "Race dependent", "ffcc66" },
+    unsupported = { "Not usable", "ff6666" },
+    unknown = { "Unknown", "aaaaaa" },
+}
+
+local function ItemDisplay(itemID, list)
+    local metadata = ns.CustomLists.ResolveItem(itemID)
+    if not metadata then
+        return "Item " .. tostring(itemID), "Interface\\Icons\\INV_Misc_QuestionMark",
+            "unknown", nil
+    end
+
+    local status = ns.ClassProfiles.EvaluateItem(list.class, list.race, metadata)
+    return metadata.name or ("Item " .. tostring(itemID)),
+        metadata.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
+        status or "unknown", metadata.quality
+end
+
+local function ShowItemTooltip(button)
+    if not button.itemID then return end
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    if GameTooltip.SetItemByID then
+        GameTooltip:SetItemByID(button.itemID)
+    else
+        GameTooltip:SetHyperlink("item:" .. button.itemID)
+    end
+    GameTooltip:Show()
+end
+
+local function HideItemTooltip()
+    GameTooltip:Hide()
+end
+
+local function RefreshListRows()
+    local lists = ns.CustomLists.GetAll()
+    if selectedID and not ns.CustomLists.GetList(selectedID) then
+        selectedID = nil
+    end
+    if not selectedID and #lists > 0 then
+        selectedID = lists[1].id
+    end
+
+    local maximumOffset = math.max(0, #lists - LIST_ROWS)
+    listOffset = math.max(0, math.min(listOffset, maximumOffset))
+
+    for rowIndex = 1, LIST_ROWS do
+        local row = listRows[rowIndex]
+        local list = lists[rowIndex + listOffset]
+        if list then
+            row.id = list.id
+            local selected = list.id == selectedID
+            row.text:SetText(("%s  |cff85858d(%d)|r"):format(list.name, #list.items))
+            if selected then
+                row.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+                row.bg:SetColorTexture(0.48, 0.34, 0.12, 0.28)
+            else
+                row.text:SetTextColor(0.88, 0.87, 0.84)
+                row.bg:SetColorTexture(1, 1, 1, 0.025)
+            end
+            row:Show()
+        else
+            row.id = nil
+            row:Hide()
+        end
+    end
+
+    frame.listCount:SetText(("%d list%s"):format(#lists, #lists == 1 and "" or "s"))
+    frame.listScrollHint:SetText(#lists > LIST_ROWS and "Scroll to browse" or "")
+    frame.renameButton:SetEnabled(selectedID ~= nil)
+    frame.duplicateButton:SetEnabled(selectedID ~= nil)
+    frame.deleteButton:SetEnabled(selectedID ~= nil)
+end
+
+local function RefreshItemRows()
+    local list = selectedID and ns.CustomLists.GetList(selectedID)
+    if not list then
+        frame.detailTitle:SetText("Select or create a list")
+        frame.detailSub:SetText("Add your own item IDs or item links. Lists are saved per character.")
+        frame.classPicker:Show()
+        frame.racePicker:Show()
+        frame.itemEdit:Disable()
+        frame.noteEdit:Disable()
+        frame.addButton:Disable()
+        for index = 1, ITEM_ROWS do
+            itemRows[index]:Hide()
+        end
+        frame.itemCount:SetText("")
+        return
+    end
+
+    frame.detailTitle:SetText(list.name)
+    frame.detailSub:SetText(("%s  •  %s  •  %d item%s"):format(
+        ClassLabel(list.class), list.race or "Any race", #list.items,
+        #list.items == 1 and "" or "s"
+    ))
+    frame.itemEdit:Enable()
+    frame.noteEdit:Enable()
+    frame.addButton:Enable()
+
+    currentClass = list.class
+    currentRace = list.race or ""
+    frame.classPicker:SetValue(currentClass, ClassLabel(currentClass))
+    frame.classPicker:RefreshOptions()
+    frame.racePicker:SetValue(currentRace, currentRace ~= "" and currentRace or "Any race")
+    frame.racePicker:RefreshOptions()
+
+    local profile = ns.ClassProfiles.Get(list.class, list.race)
+    local profileText = profile and profile.summary or "Equipment compatibility is unknown."
+    if profile and profile.warnings and profile.warnings[1] then
+        profileText = profileText .. " " .. profile.warnings[1]
+    end
+    frame.profileSummary:SetText(profileText)
+
+    local maxOffset = math.max(0, #list.items - ITEM_ROWS)
+    itemOffset = math.max(0, math.min(itemOffset, maxOffset))
+    for rowIndex = 1, ITEM_ROWS do
+        local row = itemRows[rowIndex]
+        local entryIndex = rowIndex + itemOffset
+        local entry = list.items[entryIndex]
+        if entry then
+            local name, icon, status = ItemDisplay(entry.itemID, list)
+            row.itemID = entry.itemID
+            row.icon:SetTexture(icon)
+            row.name:SetText(name)
+            row.name:SetTextColor(0.90, 0.89, 0.86)
+            row.noteEdit:SetText(entry.note or "")
+            local state = STATUS[status] or STATUS.unknown
+            row.state:SetText("|cff" .. state[2] .. state[1] .. "|r")
+            row.up:SetEnabled(entryIndex > 1)
+            row.down:SetEnabled(entryIndex < #list.items)
+            row:Show()
+
+            if not requestedItems[entry.itemID] then
+                local metadata = ns.CustomLists.ResolveItem(entry.itemID)
+                if not metadata then
+                    requestedItems[entry.itemID] = true
+                    ns.CustomLists.ResolveItem(entry.itemID, function()
+                        requestedItems[entry.itemID] = nil
+                        if selectedID == list.id then
+                            ns.RefreshCustomLists()
+                        end
+                    end)
+                end
+            end
+        else
+            row.itemID = nil
+            row:Hide()
+        end
+    end
+
+    frame.itemCount:SetText(#list.items > ITEM_ROWS
+        and (("%d-%d of %d  •  Scroll for more"):format(
+            itemOffset + 1, math.min(#list.items, itemOffset + ITEM_ROWS), #list.items
+        ))
+        or ("%d item%s"):format(#list.items, #list.items == 1 and "" or "s"))
+    frame.removeHint:SetText("Hover an item for its tooltip.")
+end
+
+local function RefreshPickers()
+    local list = selectedID and ns.CustomLists.GetList(selectedID)
+    local class = list and list.class or currentClass
+    local race = list and (list.race or "") or currentRace or ""
+    class = class or (ns.playerClass or select(2, UnitClass("player")) or "WARRIOR")
+    race = race or ""
+
+    frame.classPicker:SetValue(class, ClassLabel(class))
+    frame.classPicker:RefreshOptions()
+    frame.racePicker:SetValue(race, race ~= "" and race or "Any race")
+    frame.racePicker:RefreshOptions()
+end
+
+local function Refresh()
+    if not frame or not frame:IsShown() then return end
+    RefreshListRows()
+    RefreshPickers()
+    RefreshItemRows()
+end
+
+local function CreateListRow(parent, index)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetSize(208, LIST_ROW_H)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 7, -48 - ((index - 1) * LIST_ROW_H))
+    row.bg = Fill(row, "BACKGROUND", 1, 1, 1, 0.025)
+    row.bg:SetAllPoints()
+    local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetColorTexture(1, 0.78, 0.22, 0.08)
+    highlight:SetAllPoints(row.bg)
+    row.text = Text(row, "", "GameFontHighlightSmall")
+    row.text:SetPoint("LEFT", 8, 0)
+    row.text:SetPoint("RIGHT", -5, 0)
+    row:SetScript("OnClick", function(self)
+        SelectList(self.id)
+        SetStatus("")
+    end)
+    return row
+end
+
+local function CreateItemRow(parent, index)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(660, ITEM_ROW_H)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -184 - ((index - 1) * ITEM_ROW_H))
+    row.bg = Fill(row, "BACKGROUND", 1, 1, 1, 0.025)
+    row.bg:SetAllPoints()
+
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(24, 24)
+    row.icon:SetPoint("LEFT", 3, 0)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
+    row.nameButton = CreateFrame("Button", nil, row)
+    row.nameButton:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
+    row.nameButton:SetSize(180, 24)
+    row.name = Text(row.nameButton, "", "GameFontHighlightSmall")
+    row.name:SetPoint("LEFT")
+    row.name:SetPoint("RIGHT")
+    row.nameButton:SetScript("OnEnter", function(self)
+        row.itemID = row.itemID
+        ShowItemTooltip(self)
+    end)
+    row.nameButton:SetScript("OnLeave", HideItemTooltip)
+
+    row.noteEdit = EditBox(row, 146, 22)
+    row.noteEdit:SetPoint("LEFT", row.nameButton, "RIGHT", 5, 0)
+    row.noteEdit:SetScript("OnEnterPressed", function(self)
+        SaveNote(row.itemID, self)
+    end)
+
+    row.save = Button(row, "Save", 43, function()
+        if row.itemID then SaveNote(row.itemID, row.noteEdit) end
+    end)
+    row.save:SetPoint("LEFT", row.noteEdit, "RIGHT", 4, 0)
+
+    row.up = Button(row, "↑", 28, function()
+        if row.itemID then
+            ns.CustomLists.MoveItem(selectedID, row.itemID, row.entryIndex - 1)
+            itemOffset = math.max(0, row.entryIndex - 2)
+            ns.RefreshCustomLists()
+        end
+    end)
+    row.up:SetPoint("LEFT", row.save, "RIGHT", 4, 0)
+
+    row.down = Button(row, "↓", 28, function()
+        if row.itemID then
+            ns.CustomLists.MoveItem(selectedID, row.itemID, row.entryIndex + 1)
+            itemOffset = math.max(0, row.entryIndex - ITEM_ROWS + 1)
+            ns.RefreshCustomLists()
+        end
+    end)
+    row.down:SetPoint("LEFT", row.up, "RIGHT", 3, 0)
+
+    row.remove = Button(row, "Remove", 54, function()
+        if row.itemID then
+            local ok, err = ns.CustomLists.RemoveItem(selectedID, row.itemID)
+            if ok then
+                SetStatus("Item removed.")
+                ns.RefreshCustomLists()
+            else
+                SetStatus(err or "Could not remove item.", true)
+            end
+        end
+    end)
+    row.remove:SetPoint("LEFT", row.down, "RIGHT", 3, 0)
+
+    row.state = Text(row, "", "GameFontHighlightSmall", "RIGHT")
+    row.state:SetPoint("LEFT", row.remove, "RIGHT", 7, 0)
+    row.state:SetWidth(90)
+    row.state:SetJustifyH("RIGHT")
+    row:SetScript("OnShow", function()
+        local _, _, _, _, _ = nil, nil, nil, nil, nil
+    end)
+    return row
+end
+
+local function Create()
+    frame = CreateFrame("Frame", FRAME_NAME, UIParent, "BackdropTemplate")
+    frame:SetSize(WIDTH, HEIGHT)
+    frame:SetFrameStrata("HIGH")
+    frame:SetToplevel(true)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 14,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    frame:SetBackdropColor(1, 1, 1, 0.98)
+    frame:SetBackdropBorderColor(0.58, 0.43, 0.20, 0.95)
+    frame:SetPoint("CENTER")
+    if UISpecialFrames then
+        table.insert(UISpecialFrames, FRAME_NAME)
+    end
+
+    local header = CreateFrame("Frame", nil, frame)
+    header:SetPoint("TOPLEFT", 4, -4)
+    header:SetPoint("TOPRIGHT", -4, -4)
+    header:SetHeight(56)
+    header:EnableMouse(true)
+    header:RegisterForDrag("LeftButton")
+    header:SetScript("OnDragStart", function() frame:StartMoving() end)
+    header:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
+    Fill(header, "BACKGROUND", 0.08, 0.055, 0.028, 0.75)
+        :SetPoint("TOPLEFT")
+    local title = Text(header, "Custom Item Lists", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 18, -12)
+    title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    local subtitle = Text(header, "User-managed collections with class and race equipment profiles.", "GameFontHighlightSmall")
+    subtitle:SetPoint("TOPLEFT", 19, -34)
+    subtitle:SetTextColor(0.62, 0.62, 0.64)
+
+    local close = Button(header, "Close", 62, function() frame:Hide() end)
+    close:SetPoint("RIGHT", -12, -1)
+
+    local left = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    left:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -68)
+    left:SetSize(228, 562)
+    left:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = false, edgeSize = 10,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    left:SetBackdropColor(0.025, 0.018, 0.010, 0.92)
+    left:SetBackdropBorderColor(0.38, 0.27, 0.12, 0.85)
+    local listHeading = Text(left, "YOUR LISTS", "GameFontNormal")
+    listHeading:SetPoint("TOPLEFT", 12, -14)
+    listHeading:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    frame.listCount = Text(left, "", "GameFontHighlightSmall", "RIGHT")
+    frame.listCount:SetPoint("TOPRIGHT", -12, -15)
+    frame.listCount:SetTextColor(0.62, 0.62, 0.64)
+
+    for index = 1, LIST_ROWS do
+        listRows[index] = CreateListRow(left, index)
+    end
+    left:EnableMouseWheel(true)
+    left:SetScript("OnMouseWheel", function(_, delta)
+        local count = #ns.CustomLists.GetAll()
+        listOffset = math.max(0, math.min(math.max(0, count - LIST_ROWS), listOffset - delta * 2))
+        Refresh()
+    end)
+    frame.listScrollHint = Text(left, "", "GameFontDisableSmall")
+    frame.listScrollHint:SetPoint("TOPLEFT", 12, -360)
+
+    frame.nameEdit = EditBox(left, 198, 24)
+    frame.nameEdit:SetPoint("TOPLEFT", 14, -389)
+    frame.nameEdit:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+        if selectedID then
+            local ok, err = ns.CustomLists.RenameList(selectedID, self:GetText())
+            if ok then SetStatus("List renamed."); Refresh() else SetStatus(err, true) end
+        end
+    end)
+
+    frame.createButton = Button(left, "New List", 96, function()
+        local name = frame.nameEdit:GetText()
+        local list, err = ns.CustomLists.CreateList(name, currentClass, currentRace)
+        if not list then
+            SetStatus(err or "Could not create list.", true)
+            return
+        end
+        SetStatus("List created.")
+        listOffset = math.max(0, #ns.CustomLists.GetAll() - LIST_ROWS)
+        SelectList(list.id)
+    end)
+    frame.createButton:SetPoint("TOPLEFT", 14, -421)
+
+    frame.renameButton = Button(left, "Rename", 96, function()
+        if not selectedID then return end
+        local ok, err = ns.CustomLists.RenameList(selectedID, frame.nameEdit:GetText())
+        if ok then
+            SetStatus("List renamed.")
+            Refresh()
+        else
+            SetStatus(err or "Could not rename list.", true)
+        end
+    end)
+    frame.renameButton:SetPoint("TOPLEFT", 14, -453)
+
+    frame.duplicateButton = Button(left, "Duplicate", 96, function()
+        if not selectedID then return end
+        local list, err = ns.CustomLists.DuplicateList(selectedID, frame.nameEdit:GetText())
+        if not list then
+            SetStatus(err or "Could not duplicate list.", true)
+            return
+        end
+        SetStatus("List duplicated.")
+        listOffset = math.max(0, #ns.CustomLists.GetAll() - LIST_ROWS)
+        SelectList(list.id)
+    end)
+    frame.duplicateButton:SetPoint("TOPLEFT", frame.renameButton, "TOPRIGHT", 8, 0)
+
+    frame.deleteButton = Button(left, "Delete", 96, function()
+        if not selectedID then return end
+        if not deleteConfirm then
+            deleteConfirm = true
+            frame.deleteButton:SetText("Confirm?")
+            SetStatus("Click Delete again to permanently remove this list.", true)
+            return
+        end
+        local ok, err = ns.CustomLists.DeleteList(selectedID)
+        if ok then
+            selectedID = nil
+            deleteConfirm = false
+            SetStatus("List deleted.")
+            SelectList(nil)
+        else
+            SetStatus(err or "Could not delete list.", true)
+        end
+    end)
+    frame.deleteButton:SetPoint("TOPLEFT", 14, -485)
+    frame.status = Text(left, "", "GameFontHighlightSmall")
+    frame.status:SetPoint("BOTTOMLEFT", 12, 12)
+    frame.status:SetPoint("BOTTOMRIGHT", -12, 12)
+    frame.status:SetWordWrap(true)
+
+    local right = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    right:SetPoint("TOPLEFT", frame, "TOPLEFT", 252, -68)
+    right:SetSize(694, 562)
+    right:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = false, edgeSize = 10,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    right:SetBackdropColor(0.025, 0.018, 0.010, 0.92)
+    right:SetBackdropBorderColor(0.38, 0.27, 0.12, 0.85)
+
+    frame.detailTitle = Text(right, "Select or create a list", "GameFontNormalLarge")
+    frame.detailTitle:SetPoint("TOPLEFT", 16, -14)
+    frame.detailTitle:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    frame.detailSub = Text(right, "", "GameFontHighlightSmall")
+    frame.detailSub:SetPoint("TOPLEFT", 17, -38)
+    frame.detailSub:SetTextColor(0.68, 0.68, 0.70)
+
+    local classLabel = Text(right, "BASE CLASS", "GameFontNormalSmall")
+    classLabel:SetPoint("TOPLEFT", 16, -67)
+    classLabel:SetTextColor(0.72, 0.72, 0.74)
+    frame.classPicker = CreatePicker(right, 158, ClassOptions, function(class)
+        currentClass = class
+        currentRace = ""
+        if selectedID then
+            local ok, err = ns.CustomLists.SetListProfile(selectedID, currentClass, currentRace)
+            if not ok then SetStatus(err, true) end
+        end
+        Refresh()
+    end)
+    frame.classPicker:SetPoint("TOPLEFT", 15, -86)
+
+    local raceLabel = Text(right, "RACE REFINEMENT", "GameFontNormalSmall")
+    raceLabel:SetPoint("TOPLEFT", 190, -67)
+    raceLabel:SetTextColor(0.72, 0.72, 0.74)
+    frame.racePicker = CreatePicker(right, 158, function()
+        return RaceOptions(currentClass)
+    end, function(race)
+        currentRace = race
+        if selectedID then
+            local ok, err = ns.CustomLists.SetListProfile(selectedID, currentClass, currentRace)
+            if not ok then SetStatus(err, true) end
+        end
+        Refresh()
+    end)
+    frame.racePicker:SetPoint("TOPLEFT", 189, -86)
+    frame.profileSummary = Text(right, "", "GameFontDisableSmall")
+    frame.profileSummary:SetPoint("TOPLEFT", 16, -118)
+    frame.profileSummary:SetWidth(650)
+
+    local addLabel = Text(right, "ADD ITEM", "GameFontNormalSmall")
+    addLabel:SetPoint("TOPLEFT", 16, -143)
+    addLabel:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+
+    frame.itemEdit = EditBox(right, 270, 24)
+    frame.itemEdit:SetPoint("TOPLEFT", 15, -160)
+    frame.itemEdit:SetScript("OnEnterPressed", function(self)
+        frame.noteEdit:SetFocus()
+    end)
+    frame.noteEdit = EditBox(right, 220, 24)
+    frame.noteEdit:SetPoint("LEFT", frame.itemEdit, "RIGHT", 8, 0)
+    frame.noteEdit:SetScript("OnEnterPressed", function()
+        frame.addButton:Click()
+    end)
+    frame.addButton = Button(right, "Add Item", 94, function()
+        if not selectedID then return end
+        local entry, err = ns.CustomLists.AddItem(
+            selectedID, frame.itemEdit:GetText(), frame.noteEdit:GetText()
+        )
+        if not entry then
+            SetStatus(err or "Could not add item.", true)
+            return
+        end
+        frame.itemEdit:SetText("")
+        frame.noteEdit:SetText("")
+        itemOffset = math.max(0, #ns.CustomLists.GetList(selectedID).items - ITEM_ROWS)
+        SetStatus("Item added.")
+        Refresh()
+    end)
+    frame.addButton:SetPoint("LEFT", frame.noteEdit, "RIGHT", 8, 0)
+
+    local rule = Fill(right, "BORDER", 0.45, 0.32, 0.15, 0.8)
+    rule:SetPoint("TOPLEFT", right, "TOPLEFT", 14, -190)
+    rule:SetPoint("TOPRIGHT", right, "TOPRIGHT", -14, -190)
+    rule:SetHeight(1)
+
+    frame.itemCount = Text(right, "", "GameFontHighlightSmall", "RIGHT")
+    frame.itemCount:SetPoint("TOPRIGHT", -15, -198)
+    frame.itemCount:SetTextColor(0.60, 0.60, 0.63)
+    frame.removeHint = Text(right, "", "GameFontDisableSmall")
+    frame.removeHint:SetPoint("TOPLEFT", 16, -198)
+
+    for index = 1, ITEM_ROWS do
+        itemRows[index] = CreateItemRow(right, index)
+    end
+    right:EnableMouseWheel(true)
+    right:SetScript("OnMouseWheel", function(_, delta)
+        local list = selectedID and ns.CustomLists.GetList(selectedID)
+        local count = list and #list.items or 0
+        itemOffset = math.max(0, math.min(math.max(0, count - ITEM_ROWS), itemOffset - delta * 2))
+        Refresh()
+    end)
+
+    frame:SetScript("OnShow", Refresh)
+    frame:SetScript("OnHide", function()
+        frame.classPicker.menu:Hide()
+        frame.racePicker.menu:Hide()
+        GameTooltip:Hide()
+    end)
+    frame:Hide()
+
+    local _, playerClass = UnitClass("player")
+    local _, playerRace = UnitRace("player")
+    currentClass = playerClass or ns.playerClass or "WARRIOR"
+    currentRace = playerRace or ""
+    RefreshListRows()
+    RefreshPickers()
+end
+
+function ns.RefreshCustomLists()
+    if frame and frame:IsShown() then
+        Refresh()
+    end
+end
+
+function ns.ToggleCustomLists(show)
+    if not ns.db or not ns.CustomLists or not ns.ClassProfiles then
+        return
+    end
+    if not frame then Create() end
+    if frame:IsShown() and not show then
+        frame:Hide()
+    else
+        frame:Show()
+        Refresh()
+    end
+end
+
+SLASH_FOREVERBETTERBISLISTSCUSTOM1 = "/biscustom"
+SlashCmdList["FOREVERBETTERBISLISTSCUSTOM"] = function()
+    if ns.ToggleCustomLists then
+        ns.ToggleCustomLists(true)
+    end
+end
