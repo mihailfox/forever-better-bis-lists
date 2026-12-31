@@ -72,10 +72,10 @@ check(profiles.GetWeaponStatus("WARLOCK", nil, "wands") == "available",
     "Warlocks start with Wands")
 check(profiles.GetWeaponStatus("DRUID", nil, "polearms") == "trainable",
     "Druids can train Polearms in Forever")
-check(profiles.GetWeaponStatus("SHAMAN", nil, "two_hand_axes") == "talent_gated",
-    "Shaman two-handed axes require a talent")
-check(profiles.GetWeaponStatus("SHAMAN", nil, "two_hand_maces") == "talent_gated",
-    "Shaman two-handed maces require a talent")
+check(profiles.GetWeaponStatus("SHAMAN", nil, "two_hand_axes") == "trainable",
+    "Shaman two-handed axes are trainable without a talent gate")
+check(profiles.GetWeaponStatus("SHAMAN", nil, "two_hand_maces") == "trainable",
+    "Shaman two-handed maces are trainable without a talent gate")
 check(profiles.GetWeaponStatus("ROGUE", nil, "one_hand_axes") == "trainable",
     "Forever Rogues can train and use one-handed Axes")
 
@@ -92,6 +92,18 @@ check(profiles.GetWeaponStatus("DRUID", "Night Elf", "one_hand_maces") == "train
     "Night Elf Druids train one-handed Maces")
 check(profiles.GetWeaponStatus("WARRIOR", nil, "daggers") == "race_dependent",
     "Warrior Dagger status should indicate racial variation")
+
+check(profiles.HasRaceOptions("WARRIOR") and profiles.HasRaceOptions("HUNTER")
+    and profiles.HasRaceOptions("DRUID"),
+    "race refinements should be available for classes with documented weapon differences")
+check(not profiles.HasRaceOptions("MAGE") and not profiles.HasRaceOptions("PALADIN")
+    and not profiles.HasRaceOptions("PRIEST") and not profiles.HasRaceOptions("ROGUE")
+    and not profiles.HasRaceOptions("SHAMAN") and not profiles.HasRaceOptions("WARLOCK"),
+    "classes without documented race-specific weapon differences should not expose race refinement")
+check(profiles.NormalizeRace("WARRIOR", " night elf ") == "Night Elf",
+    "race normalization should trim whitespace and ignore casing")
+check(profiles.NormalizeRace("MAGE", "Human") == nil,
+    "race normalization should reject refinement for a class without race options")
 
 -- Class-specific relics are not ordinary ranged weapons.
 check(druid.relic and druid.relic.key == "idol" and druid.relic.label == "Idol",
@@ -175,9 +187,21 @@ check(db.alerts.customListIDs.ghost == nil, "dangling notification references sh
 
 local created, err = lists.CreateList("Raid Utility", "DRUID", "Night Elf")
 check(created ~= nil, "list creation failed: " .. tostring(err))
+
+local invalidRaceList, invalidRaceError = lists.CreateList("Mage Utility", "MAGE", "Human")
+check(invalidRaceList == nil and invalidRaceError ~= nil,
+    "classes without race-dependent weapon profiles must reject race selection")
 check(created.id == "custom-000002", "new list should get the next stable ID")
 local duplicateName, duplicateError = lists.CreateList("raid utility", "DRUID")
 check(duplicateName == nil and duplicateError ~= nil, "duplicate names within a class must be rejected")
+
+local raceFreeMage = lists.CreateList("Mage List", "MAGE")
+check(raceFreeMage ~= nil, "class lists without race refinement should still be creatable")
+local rejectedRace, rejectedRaceError = lists.SetListProfile(raceFreeMage.id, "MAGE", "Human")
+check(rejectedRace == false and rejectedRaceError ~= nil,
+    "profile edits must reject irrelevant race refinements")
+check(lists.GetList(raceFreeMage.id).race == nil,
+    "rejected race refinements must not be stored")
 local sameNameOtherClass = lists.CreateList("Raid Utility", "MAGE")
 check(sameNameOtherClass ~= nil, "the same name may be reused for another class")
 
