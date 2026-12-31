@@ -312,7 +312,7 @@ local function BuildNotificationCard(parent, top)
     local card = CreateCard(
         parent,
         "ITEM NOTIFICATIONS",
-        "Choose when BiS alerts are triggered and how they are presented.",
+        "Choose when BiS and custom-list alerts are triggered and how they are presented.",
         top,
         282
     )
@@ -471,7 +471,7 @@ local function BuildTargetCard(parent, top)
     local card = CreateCard(
         parent,
         "NOTIFICATION TARGETS",
-        "Choose which class specializations should trigger item alerts.",
+        "Choose BiS class/spec targets. Custom list targets are configured independently below.",
         top,
         148
     )
@@ -642,6 +642,73 @@ local function BuildTargetCard(parent, top)
     end
 
     UpdateTargetLayout()
+    return card
+end
+
+local function BuildCustomListTargetCard(parent, top)
+    local lists = ns.CustomLists and ns.CustomLists.GetAll() or {}
+    local rows = math.ceil(#lists / 2)
+    local height = #lists > 0 and (78 + rows * 30) or 126
+    local card = CreateCard(
+        parent,
+        "CUSTOM LIST TARGETS",
+        "Selected lists trigger loot/reward alerts and add membership lines to item tooltips. These targets do not change BiS class/spec filters.",
+        top,
+        height
+    )
+
+    if #lists == 0 then
+        local empty = Label(card, "No custom lists exist yet. Create a list to configure it as a notification target.", "GameFontHighlightSmall")
+        empty:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -65)
+        empty:SetPoint("TOPRIGHT", card, "TOPRIGHT", -18, -65)
+        empty:SetJustifyH("LEFT")
+
+        local open = Button(card, "Open Custom List Manager", 180, function()
+            if ns.ToggleCustomLists then
+                ns.ToggleCustomLists(true)
+            end
+        end)
+        open:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -91)
+        return card
+    end
+
+    for index, list in ipairs(lists) do
+        local column = (index - 1) % 2
+        local row = math.floor((index - 1) / 2)
+        local className = ns.CLASS_NAMES[list.class] or list.class
+        local label = ("%s  |cff85858d%s · %d items|r"):format(
+            list.name, className, #list.items
+        )
+        local checkbox = Check(
+            card,
+            label,
+            ns.CustomLists.IsNotificationEnabled(list.id),
+            function(value)
+                local ok, err = ns.CustomLists.SetNotificationEnabled(list.id, value)
+                if not ok then
+                    print("|cffffd100BiS Lists|r custom-list target:", err or "update failed")
+                    return
+                end
+                ns.BuildAlertIndex()
+            end
+        )
+        checkbox:SetPoint(
+            "TOPLEFT",
+            card,
+            "TOPLEFT",
+            18 + column * 292,
+            -62 - row * 30
+        )
+        checkbox.Text:SetFontObject("GameFontHighlightSmall")
+        checkbox.Text:SetWidth(265)
+    end
+
+    local open = Button(card, "Open Custom List Manager", 180, function()
+        if ns.ToggleCustomLists then
+            ns.ToggleCustomLists(true)
+        end
+    end)
+    open:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 18, 10)
     return card
 end
 
@@ -935,6 +1002,9 @@ local function CreatePanel()
     y = y + card:GetHeight() + 14
 
     card = BuildTargetCard(content, y)
+    y = y + card:GetHeight() + 14
+
+    card = BuildCustomListTargetCard(content, y)
     y = y + card:GetHeight() + 22
 
     content:SetHeight(y)
