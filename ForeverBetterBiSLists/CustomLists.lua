@@ -28,6 +28,12 @@ local function validClass(class)
     return ns.ClassProfiles and ns.ClassProfiles.IsSupportedClass(class) == true
 end
 
+local function refreshTargetIndexes()
+    if type(ns.BuildAlertIndex) == "function" then
+        ns.BuildAlertIndex()
+    end
+end
+
 local function normalizedName(name)
     local result = trim(name)
     if #result > MAX_NAME_LENGTH then
@@ -212,6 +218,7 @@ function M.CreateList(name, class, race)
     if list.race == "" then list.race = nil end
     store.byID[id] = list
     store.order[#store.order + 1] = id
+    refreshTargetIndexes()
     return copy(list)
 end
 
@@ -226,6 +233,7 @@ function M.RenameList(id, name)
     end
 
     list.name = name
+    refreshTargetIndexes()
     return true
 end
 
@@ -240,6 +248,7 @@ function M.SetListProfile(id, class, race)
     list.class = class
     race = trim(race or "")
     list.race = race ~= "" and race or nil
+    refreshTargetIndexes()
     return true
 end
 
@@ -253,6 +262,7 @@ function M.DuplicateList(id, newName)
     if not duplicate then return nil, err end
     local target = store.byID[duplicate.id]
     target.items = cleanItems(source.items)
+    refreshTargetIndexes()
     return copy(target)
 end
 
@@ -268,6 +278,7 @@ function M.DeleteList(id)
     if ns.db and ns.db.alerts and ns.db.alerts.customListIDs then
         ns.db.alerts.customListIDs[id] = nil
     end
+    refreshTargetIndexes()
     return true
 end
 
@@ -287,6 +298,7 @@ function M.AddItem(id, input, note)
     if #note > MAX_NOTE_LENGTH then note = note:sub(1, MAX_NOTE_LENGTH) end
     local entry = { itemID = itemID, note = note ~= "" and note or nil }
     list.items[#list.items + 1] = entry
+    refreshTargetIndexes()
     return copy(entry)
 end
 
@@ -299,6 +311,7 @@ function M.RemoveItem(id, input)
     for index, entry in ipairs(list.items) do
         if entry.itemID == itemID then
             table.remove(list.items, index)
+            refreshTargetIndexes()
             return true
         end
     end
@@ -324,6 +337,7 @@ function M.MoveItem(id, input, newIndex)
     if oldIndex ~= newIndex then
         local entry = table.remove(list.items, oldIndex)
         table.insert(list.items, newIndex, entry)
+        refreshTargetIndexes()
     end
     return true
 end
@@ -339,6 +353,7 @@ function M.SetItemNote(id, input, note)
     for _, entry in ipairs(list.items) do
         if entry.itemID == itemID then
             entry.note = note ~= "" and note or nil
+            refreshTargetIndexes()
             return true
         end
     end
@@ -354,6 +369,7 @@ function M.SetNotificationEnabled(id, enabled)
     alerts.customListIDs = type(alerts.customListIDs) == "table"
         and alerts.customListIDs or {}
     alerts.customListIDs[id] = enabled == true and true or nil
+    refreshTargetIndexes()
     return true
 end
 
