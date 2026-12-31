@@ -99,7 +99,7 @@ local function normalizeList(id, raw)
     local name = normalizedName(raw.name)
     if name == "" then name = "Untitled List" end
 
-    -- Schema v1 stored an optional race refinement. It is intentionally discarded;
+    -- Schema v1 stored an optional character refinement. It is intentionally discarded;
     -- legacy lists migrate to the active character's faction.
     local faction = ns.ClassProfiles.NormalizeFaction(raw.faction)
         or currentFaction() or "Alliance"
