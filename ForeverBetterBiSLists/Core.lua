@@ -266,7 +266,7 @@ local function AlertMatches(id)
   end
   if not seen[label] then seen[label]=true; matches[#matches+1]=label end
  end
- return name,matches,metadata
+ return name,matches
 end
 local recent={}
 local function Notify(id,source,key)
