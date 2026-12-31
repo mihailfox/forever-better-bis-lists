@@ -772,14 +772,15 @@ function ns.UpdateAlertFrameTimer()
     end
 end
 
-function ns.ShowItemAlert(id, name, matches, sourceType, force)
+function ns.ShowItemAlert(id, name, matches, sourceType, force, itemMetadata)
     local alerts = ns.db and ns.db.alerts
     if not alerts or (not alerts.visual and not force) then
         return
     end
 
     local item = ns.data and ns.data.items and ns.data.items[id]
-    local qualityHex = ns.QUALITY and ns.QUALITY[item and item.q or 1] or "ffffff"
+    local itemQuality = (item and item.q) or (itemMetadata and itemMetadata.quality) or 1
+    local qualityHex = ns.QUALITY and ns.QUALITY[itemQuality] or "ffffff"
     local qualityR = tonumber(qualityHex:sub(1, 2), 16) / 255
     local qualityG = tonumber(qualityHex:sub(3, 4), 16) / 255
     local qualityB = tonumber(qualityHex:sub(5, 6), 16) / 255
@@ -824,7 +825,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
         header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
         header:SetHeight(34)
 
-        frame.title = Label(frame, "BEST-IN-SLOT ALERT", "GameFontNormal")
+        frame.title = Label(frame, "ITEM MATCH ALERT", "GameFontNormal")
         frame.title:SetPoint("LEFT", header, "LEFT", 16, 0)
         frame.title:SetTextColor(1, 0.82, 0.35)
 
@@ -914,7 +915,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
         frame.item:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -50)
         frame.item:SetJustifyH("LEFT")
 
-        frame.itemHint = Label(frame, "A matching item is available for your selected BiS targets.", "GameFontHighlightSmall")
+        frame.itemHint = Label(frame, "This item matches one or more selected BiS targets or custom lists.", "GameFontHighlightSmall")
         frame.itemHint:SetPoint("TOPLEFT", frame.item, "BOTTOMLEFT", 0, -5)
         frame.itemHint:SetPoint("TOPRIGHT", frame.item, "BOTTOMRIGHT", 0, -5)
         frame.itemHint:SetTextColor(0.62, 0.68, 0.76)
@@ -926,7 +927,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
         divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -109)
         divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -18, -109)
 
-        frame.matchesTitle = Label(frame, "MATCHED SPECIALIZATIONS & SLOTS", "GameFontNormalSmall")
+        frame.matchesTitle = Label(frame, "MATCHED TARGETS & CUSTOM LISTS", "GameFontNormalSmall")
         frame.matchesTitle:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -120)
         frame.matchesTitle:SetTextColor(0.88, 0.68, 0.32)
 
@@ -943,7 +944,9 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
     local frame = ns.alertFrame
     local sourceIsQuest = sourceType == "quest"
     local sourceText = sourceIsQuest and "QUEST REWARD" or "GROUP LOOT"
-    local itemTexture = item and item.i and ("Interface\\Icons\\" .. item.i) or "Interface\\Icons\\INV_Misc_QuestionMark"
+    local itemTexture = item and item.i and ("Interface\\Icons\\" .. item.i)
+        or (itemMetadata and itemMetadata.icon)
+        or "Interface\\Icons\\INV_Misc_QuestionMark"
 
     frame.source:SetText(sourceText)
     if sourceIsQuest then
@@ -954,7 +957,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
 
     frame.icon:SetTexture(itemTexture)
     frame.iconBorder:SetColorTexture(qualityR, qualityG, qualityB, 1)
-    frame.item:SetText(name or (item and item.n) or ("Item " .. tostring(id)))
+    frame.item:SetText(name or (item and item.n) or (itemMetadata and itemMetadata.name) or ("Item " .. tostring(id)))
     frame.item:SetTextColor(qualityR, qualityG, qualityB)
     frame.matches:SetText(table.concat(visibleMatches, "\n"))
 
