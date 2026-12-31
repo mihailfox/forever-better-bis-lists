@@ -108,7 +108,7 @@ check(ns.customTooltipIndex[20001] ~= nil
 local itemName, matches = ns.GetItemAlertMatches(20001)
 check(itemName == "Sought Item", "alert matching should use the generated item name")
 check(#matches == 3, "BiS and both custom-list matches should form one combined alert")
-check(matches[1]:find("MAGE", 1, true) ~= nil,
+check(matches[1]:find("Mage Frost - Head", 1, true) ~= nil,
     "built-in BiS target should be represented in the combined alert")
 check(matches[2]:find("Raid Utility", 1, true) ~= nil
     and matches[2]:find("Night Elf", 1, true) ~= nil
