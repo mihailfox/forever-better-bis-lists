@@ -38,7 +38,7 @@ end
 local function decode(value)
     if type(value) ~= "string" then return nil end
     local invalid = value:gsub("%%[%x][%x]", "")
-    if invalid:find("%%", 1, true) then return nil end
+    if invalid:find("%", 1, true) then return nil end
     return (value:gsub("%%(%x%x)", function(hex)
         return string.char(tonumber(hex, 16))
     end))
