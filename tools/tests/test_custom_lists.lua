@@ -213,6 +213,9 @@ check(selectedIndex[22397] and #selectedIndex[22397] == 2,
     "selected custom item index should include matching memberships from both selected lists")
 check(selectedIndex[22397][1].class == "DRUID" and selectedIndex[22397][2].class == "DRUID",
     "custom item index should retain the class profile for each membership")
+check(selectedIndex[22397][1].race == "Night Elf"
+    and selectedIndex[22397][1].note == "Updated note",
+    "selected index should retain race and note context")
 check(selectedIndex[100] and #selectedIndex[100] == 1,
     "custom item index should include items from legacy selected lists")
 check(selectedIndex[22400] == nil,
@@ -225,6 +228,10 @@ check(lists.DeleteList(created.id) == true, "list deletion failed")
 check(lists.IsNotificationEnabled(created.id) == false, "deleting a list must clear notification selection")
 check(targetIndexRefreshes > refreshBeforeSelection,
     "deleting a selected list should rebuild alert and tooltip indexes")
+local indexAfterDelete = lists.BuildSelectedItemIndex()
+check(indexAfterDelete[22397] and #indexAfterDelete[22397] == 1
+    and indexAfterDelete[22397][1].id == copied.id,
+    "remaining selected membership should survive deletion of another list")
 
 -- Metadata that is not cached must return pending, then notify its callback on load.
 local callbackMetadata, callbackError
