@@ -195,9 +195,10 @@ local copied = lists.DuplicateList(created.id, "Raid Utility Copy")
 check(copied and #copied.items == 1 and copied.class == "DRUID", "list duplication failed")
 check(lists.SetNotificationEnabled(created.id, true) == true, "notification selection failed")
 check(lists.IsNotificationEnabled(created.id) == true, "notification selection was not saved")
-check(#lists.GetSelectedIDs() == 1, "selected list IDs should be returned in list order")
+check(#lists.GetSelectedIDs() == 2,
+    "legacy and newly selected list IDs should both be returned in list order")
 check(lists.SetNotificationEnabled(copied.id, true) == true, "second notification selection failed")
-check(#lists.GetSelectedIDs() == 2, "multiple custom lists should be selectable")
+check(#lists.GetSelectedIDs() == 3, "multiple custom lists should be selectable")
 check(#lists.GetListsContainingItem(22397, true) == 2,
     "selected duplicate list memberships should both be queryable")
 check(lists.RenameList(created.id, "Renamed Utility") == true, "list rename failed")
