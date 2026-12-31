@@ -1,5 +1,5 @@
 -- In-game manager for user-created item lists.
--- Notifications are intentionally handled by the later alert-integration stage.
+-- Notification targets are configured independently in Options.lua.
 
 local ADDON, ns = ...
 local FRAME_NAME = "ForeverBetterBiSListsCustomWindow"
