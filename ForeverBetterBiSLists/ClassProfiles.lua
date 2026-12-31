@@ -106,9 +106,10 @@ local PROFILES = {
                 "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
             }),
-            Troll = raceOverride({ "one_hand_axes", "one_hand_swords" }, {
+            Troll = raceOverride({ "one_hand_axes" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "guns", "one_hand_maces",
-                "polearms", "staves", "thrown", "two_hand_axes", "two_hand_maces", "two_hand_swords",
+                "one_hand_swords", "polearms", "staves", "thrown", "two_hand_axes",
+                "two_hand_maces", "two_hand_swords",
             }),
             Skyborne = raceOverride({}, {
                 "bows", "crossbows", "fist_weapons", "guns", "polearms", "staves",
@@ -152,6 +153,10 @@ local PROFILES = {
             "two_hand_axes", "two_hand_swords",
         }),
         raceOverrides = {
+            Human = raceOverride({}, {
+                "crossbows", "fist_weapons", "one_hand_swords", "polearms", "staves",
+                "thrown", "two_hand_axes", "two_hand_swords",
+            }, { "bows", "daggers", "guns", "one_hand_axes" }),
             Dwarf = raceOverride({ "guns", "one_hand_axes" }, {
                 "bows", "crossbows", "daggers", "fist_weapons", "one_hand_swords",
                 "polearms", "staves", "thrown", "two_hand_axes", "two_hand_swords",
