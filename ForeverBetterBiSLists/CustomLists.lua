@@ -4,7 +4,7 @@
 local ADDON, ns = ...
 local M = {}
 
-local SCHEMA_VERSION = 1
+local SCHEMA_VERSION = 2
 local MAX_NAME_LENGTH = 48
 local MAX_NOTE_LENGTH = 180
 local store
@@ -42,17 +42,17 @@ local function normalizedName(name)
     return result
 end
 
-local function resolveRace(class, race)
-    local value = trim(race or "")
-    if value == "" then return nil end
+local function currentFaction()
+    return ns.ClassProfiles and ns.ClassProfiles.GetCurrentFaction()
+end
 
-    local normalized = ns.ClassProfiles and ns.ClassProfiles.NormalizeRace(class, value)
+local function resolveFaction(faction)
+    local value = trim(faction or "")
+    if value == "" then value = currentFaction() or "" end
+
+    local normalized = ns.ClassProfiles and ns.ClassProfiles.NormalizeFaction(value)
     if normalized then return normalized end
-
-    if ns.ClassProfiles and ns.ClassProfiles.HasRaceOptions(class) then
-        return nil, "select a race listed for this class"
-    end
-    return nil, "race refinement is not applicable to this class"
+    return nil, "could not detect faction; select Alliance or Horde"
 end
 
 local function uniqueName(name, class, exceptID)
@@ -99,13 +99,16 @@ local function normalizeList(id, raw)
     local name = normalizedName(raw.name)
     if name == "" then name = "Untitled List" end
 
-    local race = ns.ClassProfiles.NormalizeRace(class, raw.race or "")
+    -- Schema v1 stored an optional race refinement. It is intentionally discarded;
+    -- legacy lists migrate to the active character's faction.
+    local faction = ns.ClassProfiles.NormalizeFaction(raw.faction)
+        or currentFaction() or "Alliance"
 
     return {
         id = id,
         name = name,
         class = class,
-        race = race,
+        faction = faction,
         items = cleanItems(raw.items),
     }
 end
@@ -216,19 +219,19 @@ function M.GetList(id)
     return list and copy(list) or nil
 end
 
-function M.CreateList(name, class, race)
+function M.CreateList(name, class, faction)
     if not store then return nil, "custom lists are not initialized" end
     name = normalizedName(name)
     if name == "" then return nil, "list name cannot be empty" end
     if not validClass(class) then return nil, "select a supported class" end
-    local normalizedRace, raceError = resolveRace(class, race)
-    if raceError then return nil, raceError end
+    local normalizedFaction, factionError = resolveFaction(faction)
+    if factionError then return nil, factionError end
     if not uniqueName(name, class) then
         return nil, "a list with that name already exists for this class"
     end
 
     local id = makeID()
-    local list = { id = id, name = name, class = class, race = normalizedRace, items = {} }
+    local list = { id = id, name = name, class = class, faction = normalizedFaction, items = {} }
     store.byID[id] = list
     store.order[#store.order + 1] = id
     refreshTargetIndexes()
@@ -250,18 +253,18 @@ function M.RenameList(id, name)
     return true
 end
 
-function M.SetListProfile(id, class, race)
+function M.SetListProfile(id, class, faction)
     local list = store and store.byID[id]
     if not list then return false, "list not found" end
     if not validClass(class) then return false, "select a supported class" end
-    local normalizedRace, raceError = resolveRace(class, race)
-    if raceError then return false, raceError end
+    local normalizedFaction, factionError = resolveFaction(faction or list.faction)
+    if factionError then return false, factionError end
     if not uniqueName(list.name, class, id) then
         return false, "a list with that name already exists for this class"
     end
 
     list.class = class
-    list.race = normalizedRace
+    list.faction = normalizedFaction
     refreshTargetIndexes()
     return true
 end
@@ -272,7 +275,7 @@ function M.DuplicateList(id, newName)
 
     local name = normalizedName(newName)
     if name == "" then name = normalizedName(source.name .. " Copy") end
-    local duplicate, err = M.CreateList(name, source.class, source.race)
+    local duplicate, err = M.CreateList(name, source.class, source.faction)
     if not duplicate then return nil, err end
     local target = store.byID[duplicate.id]
     target.items = cleanItems(source.items)
@@ -424,7 +427,7 @@ function M.BuildSelectedItemIndex()
                     id = list.id,
                     name = list.name,
                     class = list.class,
-                    race = list.race,
+                    faction = list.faction,
                     note = entry.note,
                 }
             end
