@@ -1,0 +1,512 @@
+-- SavedVariables storage and item-resolution helpers for user-managed lists.
+-- This module deliberately does not touch ns.data (the generated BiS guide data).
+
+local ADDON, ns = ...
+local M = {}
+
+local SCHEMA_VERSION = 1
+local MAX_NAME_LENGTH = 48
+local MAX_NOTE_LENGTH = 180
+local store
+local pendingItemCallbacks = {}
+local itemMetadataCache = {}
+local itemEventFrame
+
+local function trim(value)
+    if type(value) ~= "string" then return "" end
+    return (value:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function copy(value)
+    if type(value) ~= "table" then return value end
+    local result = {}
+    for key, child in pairs(value) do result[key] = copy(child) end
+    return result
+end
+
+local function validClass(class)
+    return ns.ClassProfiles and ns.ClassProfiles.IsSupportedClass(class) == true
+end
+
+local function normalizedName(name)
+    local result = trim(name)
+    if #result > MAX_NAME_LENGTH then
+        result = result:sub(1, MAX_NAME_LENGTH)
+    end
+    return result
+end
+
+local function uniqueName(name, class, exceptID)
+    local wanted = name:lower()
+    for id, list in pairs(store.byID) do
+        if id ~= exceptID and list.class == class and list.name:lower() == wanted then
+            return false
+        end
+    end
+    return true
+end
+
+local function cleanItems(items)
+    local result, seen = {}, {}
+    if type(items) ~= "table" then return result end
+
+    for _, entry in ipairs(items) do
+        if type(entry) == "table" then
+            local itemID = tonumber(entry.itemID or entry.id)
+            if itemID and itemID > 0 and itemID == math.floor(itemID) and not seen[itemID] then
+                seen[itemID] = true
+                local note = trim(entry.note or "")
+                if #note > MAX_NOTE_LENGTH then
+                    note = note:sub(1, MAX_NOTE_LENGTH)
+                end
+                result[#result + 1] = {
+                    itemID = itemID,
+                    note = note ~= "" and note or nil,
+                }
+            end
+        end
+    end
+    return result
+end
+
+local function normalizeList(id, raw)
+    if type(id) ~= "string" or id == "" or type(raw) ~= "table" then
+        return nil
+    end
+
+    local class = raw.class
+    if not validClass(class) then return nil end
+
+    local name = normalizedName(raw.name)
+    if name == "" then name = "Untitled List" end
+
+    local race = trim(raw.race or "")
+    if race == "" then race = nil end
+
+    return {
+        id = id,
+        name = name,
+        class = class,
+        race = race,
+        items = cleanItems(raw.items),
+    }
+end
+
+local function sortedKeys(source)
+    local result = {}
+    for key in pairs(source or {}) do
+        if type(key) == "string" then result[#result + 1] = key end
+    end
+    table.sort(result)
+    return result
+end
+
+local function makeID()
+    while true do
+        local id = string.format("custom-%06d", store.nextID)
+        store.nextID = store.nextID + 1
+        if not store.byID[id] then return id end
+    end
+end
+
+function M.Initialize(db)
+    if type(db) ~= "table" then
+        return false, "database is required"
+    end
+
+    local raw = type(db.customLists) == "table" and db.customLists or {}
+    local rawByID = type(raw.byID) == "table" and raw.byID or {}
+    local rawOrder = type(raw.order) == "table" and raw.order or {}
+    local cleanByID, cleanOrder, included = {}, {}, {}
+
+    local function addCandidate(id)
+        if included[id] then return end
+        local normalized = normalizeList(id, rawByID[id])
+        if normalized then
+            included[id] = true
+            cleanByID[id] = normalized
+            cleanOrder[#cleanOrder + 1] = id
+        end
+    end
+
+    for _, id in ipairs(rawOrder) do
+        if type(id) == "string" then addCandidate(id) end
+    end
+    for _, id in ipairs(sortedKeys(rawByID)) do
+        addCandidate(id)
+    end
+
+    local nextID = tonumber(raw.nextID) or 1
+    if nextID < 1 then nextID = 1 end
+    store = {
+        schemaVersion = SCHEMA_VERSION,
+        nextID = math.floor(nextID),
+        order = cleanOrder,
+        byID = cleanByID,
+    }
+    while store.byID[string.format("custom-%06d", store.nextID)] do
+        store.nextID = store.nextID + 1
+    end
+    db.customLists = store
+
+    db.alerts = type(db.alerts) == "table" and db.alerts or {}
+    local selected = type(db.alerts.customListIDs) == "table"
+        and db.alerts.customListIDs or {}
+    local cleanSelected = {}
+    for id, enabled in pairs(selected) do
+        if enabled == true and store.byID[id] then
+            cleanSelected[id] = true
+        end
+    end
+    db.alerts.customListIDs = cleanSelected
+
+    M.RegisterItemInfoEvent()
+    return true
+end
+
+function M.ParseItemID(input)
+    if type(input) == "number" then
+        if input > 0 and input == math.floor(input) then return input end
+        return nil, "item ID must be a positive integer"
+    end
+
+    if type(input) ~= "string" then
+        return nil, "provide an item ID or item hyperlink"
+    end
+
+    local text = trim(input)
+    local digits = text:match("^([0-9]+)$") or text:match("item:([0-9]+)")
+    local itemID = tonumber(digits)
+    if not itemID or itemID <= 0 or itemID ~= math.floor(itemID) then
+        return nil, "could not extract a valid item ID"
+    end
+    return itemID
+end
+
+function M.GetAll()
+    local result = {}
+    if not store then return result end
+    for _, id in ipairs(store.order) do
+        local list = store.byID[id]
+        if list then result[#result + 1] = copy(list) end
+    end
+    return result
+end
+
+function M.GetList(id)
+    local list = store and store.byID[id]
+    return list and copy(list) or nil
+end
+
+function M.CreateList(name, class, race)
+    if not store then return nil, "custom lists are not initialized" end
+    name = normalizedName(name)
+    if name == "" then return nil, "list name cannot be empty" end
+    if not validClass(class) then return nil, "select a supported class" end
+    if not uniqueName(name, class) then
+        return nil, "a list with that name already exists for this class"
+    end
+
+    local id = makeID()
+    local list = { id = id, name = name, class = class, race = trim(race or ""), items = {} }
+    if list.race == "" then list.race = nil end
+    store.byID[id] = list
+    store.order[#store.order + 1] = id
+    return copy(list)
+end
+
+function M.RenameList(id, name)
+    local list = store and store.byID[id]
+    if not list then return false, "list not found" end
+
+    name = normalizedName(name)
+    if name == "" then return false, "list name cannot be empty" end
+    if not uniqueName(name, list.class, id) then
+        return false, "a list with that name already exists for this class"
+    end
+
+    list.name = name
+    return true
+end
+
+function M.SetListProfile(id, class, race)
+    local list = store and store.byID[id]
+    if not list then return false, "list not found" end
+    if not validClass(class) then return false, "select a supported class" end
+    if not uniqueName(list.name, class, id) then
+        return false, "a list with that name already exists for this class"
+    end
+
+    list.class = class
+    race = trim(race or "")
+    list.race = race ~= "" and race or nil
+    return true
+end
+
+function M.DuplicateList(id, newName)
+    local source = store and store.byID[id]
+    if not source then return nil, "list not found" end
+
+    local name = normalizedName(newName)
+    if name == "" then name = normalizedName(source.name .. " Copy") end
+    local duplicate, err = M.CreateList(name, source.class, source.race)
+    if not duplicate then return nil, err end
+    local target = store.byID[duplicate.id]
+    target.items = cleanItems(source.items)
+    return copy(target)
+end
+
+function M.DeleteList(id)
+    if not store or not store.byID[id] then return false, "list not found" end
+    store.byID[id] = nil
+    for index = #store.order, 1, -1 do
+        if store.order[index] == id then
+            table.remove(store.order, index)
+            break
+        end
+    end
+    if ns.db and ns.db.alerts and ns.db.alerts.customListIDs then
+        ns.db.alerts.customListIDs[id] = nil
+    end
+    return true
+end
+
+function M.AddItem(id, input, note)
+    local list = store and store.byID[id]
+    if not list then return nil, "list not found" end
+    local itemID, err = M.ParseItemID(input)
+    if not itemID then return nil, err end
+
+    for _, entry in ipairs(list.items) do
+        if entry.itemID == itemID then
+            return nil, "item is already in this list"
+        end
+    end
+
+    note = trim(note or "")
+    if #note > MAX_NOTE_LENGTH then note = note:sub(1, MAX_NOTE_LENGTH) end
+    local entry = { itemID = itemID, note = note ~= "" and note or nil }
+    list.items[#list.items + 1] = entry
+    return copy(entry)
+end
+
+function M.RemoveItem(id, input)
+    local list = store and store.byID[id]
+    if not list then return false, "list not found" end
+    local itemID, err = M.ParseItemID(input)
+    if not itemID then return false, err end
+
+    for index, entry in ipairs(list.items) do
+        if entry.itemID == itemID then
+            table.remove(list.items, index)
+            return true
+        end
+    end
+    return false, "item not found in this list"
+end
+
+function M.MoveItem(id, input, newIndex)
+    local list = store and store.byID[id]
+    if not list then return false, "list not found" end
+    local itemID, err = M.ParseItemID(input)
+    if not itemID then return false, err end
+    if type(newIndex) ~= "number" or newIndex ~= math.floor(newIndex) then
+        return false, "target position must be an integer"
+    end
+
+    local oldIndex
+    for index, entry in ipairs(list.items) do
+        if entry.itemID == itemID then oldIndex = index; break end
+    end
+    if not oldIndex then return false, "item not found in this list" end
+
+    newIndex = math.max(1, math.min(#list.items, newIndex))
+    if oldIndex ~= newIndex then
+        local entry = table.remove(list.items, oldIndex)
+        table.insert(list.items, newIndex, entry)
+    end
+    return true
+end
+
+function M.SetItemNote(id, input, note)
+    local list = store and store.byID[id]
+    if not list then return false, "list not found" end
+    local itemID, err = M.ParseItemID(input)
+    if not itemID then return false, err end
+
+    note = trim(note or "")
+    if #note > MAX_NOTE_LENGTH then note = note:sub(1, MAX_NOTE_LENGTH) end
+    for _, entry in ipairs(list.items) do
+        if entry.itemID == itemID then
+            entry.note = note ~= "" and note or nil
+            return true
+        end
+    end
+    return false, "item not found in this list"
+end
+
+function M.SetNotificationEnabled(id, enabled)
+    local list = store and store.byID[id]
+    if not list then return false, "list not found" end
+    local alerts = ns.db and ns.db.alerts
+    if not alerts then return false, "alerts database is not initialized" end
+
+    alerts.customListIDs = type(alerts.customListIDs) == "table"
+        and alerts.customListIDs or {}
+    alerts.customListIDs[id] = enabled == true and true or nil
+    return true
+end
+
+function M.IsNotificationEnabled(id)
+    local selected = ns.db and ns.db.alerts and ns.db.alerts.customListIDs
+    return selected and selected[id] == true or false
+end
+
+function M.GetSelectedIDs()
+    local result = {}
+    if not store then return result end
+    local selected = ns.db and ns.db.alerts and ns.db.alerts.customListIDs or {}
+    for _, id in ipairs(store.order) do
+        if selected[id] == true and store.byID[id] then
+            result[#result + 1] = id
+        end
+    end
+    return result
+end
+
+function M.GetListsContainingItem(input, selectedOnly)
+    local itemID = M.ParseItemID(input)
+    if not itemID or not store then return {} end
+
+    local result = {}
+    local selected = ns.db and ns.db.alerts and ns.db.alerts.customListIDs or {}
+    for _, id in ipairs(store.order) do
+        local list = store.byID[id]
+        if list and (not selectedOnly or selected[id] == true) then
+            for _, entry in ipairs(list.items) do
+                if entry.itemID == itemID then
+                    result[#result + 1] = copy(list)
+                    break
+                end
+            end
+        end
+    end
+    return result
+end
+
+local function readItemMetadata(itemID)
+    if itemMetadataCache[itemID] then return itemMetadataCache[itemID] end
+
+    if C_Item and type(C_Item.GetItemInfo) == "function" then
+        local ok, info = pcall(C_Item.GetItemInfo, itemID)
+        if ok and type(info) == "table" and info.name then
+            local metadata = {
+                itemID = itemID,
+                name = info.name,
+                link = info.hyperlink or info.link,
+                quality = info.quality,
+                itemLevel = info.itemLevel,
+                requiredLevel = info.requiredLevel,
+                itemType = info.itemType,
+                itemSubType = info.itemSubType,
+                equipLoc = info.inventoryType or info.equipLoc,
+                icon = info.iconFileID or info.icon,
+                classID = info.classID,
+                subClassID = info.subclassID or info.subClassID,
+            }
+            itemMetadataCache[itemID] = metadata
+            return metadata
+        end
+    end
+
+    if type(GetItemInfo) == "function" then
+        local values = { GetItemInfo(itemID) }
+        if type(values[1]) == "string" and values[1] ~= "" then
+            local metadata = {
+                itemID = itemID,
+                name = values[1],
+                link = values[2],
+                quality = values[3],
+                itemLevel = values[4],
+                requiredLevel = values[5],
+                itemType = values[6],
+                itemSubType = values[7],
+                equipLoc = values[9],
+                icon = values[10],
+                classID = values[12],
+                subClassID = values[13],
+            }
+            itemMetadataCache[itemID] = metadata
+            return metadata
+        end
+    end
+    return nil
+end
+
+local function requestItemLoad(itemID)
+    if C_Item and type(C_Item.RequestLoadItemDataByID) == "function" then
+        pcall(C_Item.RequestLoadItemDataByID, itemID)
+    elseif type(GetItemInfo) == "function" then
+        pcall(GetItemInfo, itemID)
+    end
+end
+
+function M.ResolveItem(input, callback)
+    local itemID, err = M.ParseItemID(input)
+    if not itemID then return nil, err end
+
+    local metadata = readItemMetadata(itemID)
+    if metadata then
+        if type(callback) == "function" then pcall(callback, copy(metadata), nil) end
+        return copy(metadata), "ready"
+    end
+
+    if type(callback) == "function" then
+        pendingItemCallbacks[itemID] = pendingItemCallbacks[itemID] or {}
+        pendingItemCallbacks[itemID][#pendingItemCallbacks[itemID] + 1] = callback
+    end
+    requestItemLoad(itemID)
+    return nil, "pending"
+end
+
+function M.RegisterItemInfoEvent()
+    if itemEventFrame or type(CreateFrame) ~= "function" then return end
+    local ok, frame = pcall(CreateFrame, "Frame")
+    if not ok or not frame then return end
+
+    local registered = pcall(frame.RegisterEvent, frame, "GET_ITEM_INFO_RECEIVED")
+    if not registered then return end
+
+    frame:SetScript("OnEvent", function(_, _, itemID, success)
+        itemID = tonumber(itemID)
+        if not itemID then return end
+
+        local metadata = readItemMetadata(itemID)
+        local callbacks = pendingItemCallbacks[itemID]
+        pendingItemCallbacks[itemID] = nil
+        if callbacks then
+            for _, callback in ipairs(callbacks) do
+                if type(callback) == "function" then
+                    pcall(callback, copy(metadata), metadata and nil or (success and "metadata unavailable" or "item not found"))
+                end
+            end
+        end
+    end)
+    itemEventFrame = frame
+end
+
+function M.OnItemInfoReceived(itemID, success)
+    -- Public entry point for test harnesses and clients that forward the event.
+    itemID = tonumber(itemID)
+    if not itemID then return end
+    local metadata = readItemMetadata(itemID)
+    local callbacks = pendingItemCallbacks[itemID]
+    pendingItemCallbacks[itemID] = nil
+    if callbacks then
+        for _, callback in ipairs(callbacks) do
+            pcall(callback, copy(metadata), metadata and nil or (success and "metadata unavailable" or "item not found"))
+        end
+    end
+end
+
+ns.CustomLists = M
