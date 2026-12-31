@@ -147,6 +147,7 @@ function ns.BuildTooltipIndex()
   end
  end
  ns.tooltipIndex=index
+ ns.customTooltipIndex=ns.CustomLists and ns.CustomLists.BuildSelectedItemIndex() or {}
 end
 
 function ns.BuildAlertIndex()
@@ -177,6 +178,7 @@ function ns.BuildAlertIndex()
   end
  end
  ns.alertIndex=index
+ ns.customListAlertIndex=ns.CustomLists and ns.CustomLists.BuildSelectedItemIndex() or {}
  ns.BuildTooltipIndex()
 end
 
@@ -219,6 +221,15 @@ local function AddLines(tooltip,data)
    AddEntry(tooltip,copy,ns.data.items[give] and ns.data.items[give].n)
   end
  end
+ for _,membership in ipairs((ns.customTooltipIndex and ns.customTooltipIndex[id]) or {}) do
+  local listName=tostring(membership.name or "Custom list"):gsub("|","||")
+  local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
+  local line=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
+  if membership.note and membership.note~="" then
+   line=line.." - "..tostring(membership.note):gsub("|","||")
+  end
+  tooltip:AddLine(line)
+ end
 end
 local function HookTooltips()
  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
@@ -232,16 +243,29 @@ end
 -- Notification engine: observe Blizzard roll/quest APIs only. No native loot frame is
 -- moved, replaced, or hooked, so layout addons such as ForeverLootRollMover remain in control.
 local function AlertMatches(id)
- local rows=ns.alertIndex and ns.alertIndex[id]
- if not rows or #rows==0 then return end
- local name=(ns.data.items[id] and ns.data.items[id].n) or ("Item "..id)
+ local rows=ns.alertIndex and ns.alertIndex[id] or {}
+ local customRows=ns.customListAlertIndex and ns.customListAlertIndex[id] or {}
+ if #rows==0 and #customRows==0 then return end
+
+ local metadata=ns.CustomLists and ns.CustomLists.ResolveItem(id) or nil
+ local item=ns.data.items[id]
+ local name=(item and item.n) or (metadata and metadata.name) or ("Item "..id)
  local matches,seen={},{}
  for _,e in ipairs(rows) do
   local label=(ns.CLASS_NAMES[e.class] or e.class).." "..e.spec.name.." - "..e.slot.label
   if e.resultName then label=label.." (upgrades to "..e.resultName..")" end
   if not seen[label] then seen[label]=true; matches[#matches+1]=label end
  end
- return name,matches
+ for _,membership in ipairs(customRows) do
+  local listName=tostring(membership.name or "Custom list"):gsub("|","||")
+  local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
+  local label=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
+  if membership.note and membership.note~="" then
+   label=label.." - "..tostring(membership.note):gsub("|","||")
+  end
+  if not seen[label] then seen[label]=true; matches[#matches+1]=label end
+ end
+ return name,matches,metadata
 end
 local recent={}
 local function Notify(id,source,key)
@@ -249,14 +273,14 @@ local function Notify(id,source,key)
  if not a or not a.enabled or type(id)~="number" or not Plain(id) then return end
  if source=="drop" and not a.drops then return end
  if source=="quest" and not a.questRewards then return end
- local name,matches=AlertMatches(id)
+ local name,matches,metadata=AlertMatches(id)
  if not name then return end
  local now=GetTime and GetTime() or 0
  key=tostring(key or (source..":"..id))
  if recent[key] and now-recent[key]<8 then return end
  recent[key]=now
  for k,t in pairs(recent) do if now-t>60 then recent[k]=nil end end
- if a.visual and ns.ShowItemAlert then ns.ShowItemAlert(id,name,matches,source) end
+ if a.visual and ns.ShowItemAlert then ns.ShowItemAlert(id,name,matches,source,nil,metadata) end
  if a.audio and ns.PlayAlertSound then ns.PlayAlertSound() end
 end
 local function GetRollItemID(rollID)
