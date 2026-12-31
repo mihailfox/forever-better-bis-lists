@@ -228,4 +228,16 @@ check(#sentPackets == previousPacketCount,
     "veteran account restriction should prevent addon messages from being transmitted")
 veteranAccount = false
 
+-- Ignore incoming addon-share payloads during chat lockdown.
+promptResponse = nil
+promptOffer = nil
+chatMessagingLocked = true
+receiver.eventFrame.scripts.OnEvent(
+    receiver.eventFrame, "CHAT_MSG_ADDON_LOGGED", "FBISL",
+    "O|998877|1|0|1|0|Blocked", "WHISPER", "Sender"
+)
+check(promptResponse == nil and promptOffer == nil,
+    "incoming addon messages should not be inspected during chat lockdown")
+chatMessagingLocked = false
+
 print("Custom list sharing integration tests passed.")
