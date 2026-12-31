@@ -104,21 +104,56 @@ function ns.PhaseName()
 end
 function ns.SetPhase(id)
  ns.db.phase=id; ns.Build()
+ if ns.BuildTooltipIndex then ns.BuildTooltipIndex() end
  if ns.Refresh then ns.Refresh() end
+end
+
+-- Keep tooltip targets independent from the class currently shown in the main window.
+-- "My Class" follows the player's class; "Custom Targets" follows the selected
+-- classes and individual specs in the notification options.
+local function IsNotificationTarget(spec,filter)
+ local selectedClasses,selectedSpecs=filter.classes or {},filter.specs or {}
+ if filter.selectionMode=="custom" then
+  return selectedClasses[spec.class]==true or selectedSpecs[spec.key]==true
+ end
+ return spec.class==(ns.playerClass or ns.class)
+end
+
+-- Build a tooltip-specific index using notification targets while retaining the
+-- active phase, faction filtering, per-slot ranking and turn-in tooltip behavior.
+function ns.BuildTooltipIndex()
+ local index={}
+ local filter=ns.db and ns.db.alerts or {}
+ local phase=ns.db and ns.db.phase or 0
+ local side=UnitFactionGroup("player")=="Alliance" and "A" or "H"
+ for _,spec in ipairs(ns.data.specs) do
+  if IsNotificationTarget(spec,filter) then
+   for _,slot in ipairs(spec.slots) do
+    local pos,raided=0,{}
+    for _,row in ipairs(slot.rows) do
+     if (row.phase or 0)<=phase and phase<=(row.upto or phase) then
+      local placed=false
+      for i,item in ipairs(row.items) do
+       if (not item[2] or item[2]==side) and not (raided[item[1]] and not row.phase) then
+        if row.phase then raided[item[1]]=true end
+        if not placed then pos=pos+1; placed=true end
+        local entry={id=item[1],pos=pos,rank=row.rank,note=item[3],src=SourceFor(row,i,side),spec=spec,slot=slot}
+        local known=index[item[1]] or {}; index[item[1]]=known; known[#known+1]=entry
+       end
+      end
+     end
+    end
+   end
+  end
+ end
+ ns.tooltipIndex=index
 end
 
 function ns.BuildAlertIndex()
  local index,filter={},ns.db.alerts or {}
- local selectedClasses,selectedSpecs=filter.classes or {},filter.specs or {}
  local side=UnitFactionGroup("player")=="Alliance" and "A" or "H"
  for _,spec in ipairs(ns.data.specs) do
-  local selected=false
-  if filter.selectionMode=="custom" then
-   selected=selectedClasses[spec.class]==true or selectedSpecs[spec.key]==true
-  else
-   selected=spec.class==(ns.playerClass or ns.class)
-  end
-  if selected then
+  if IsNotificationTarget(spec,filter) then
    for _,slot in ipairs(spec.slots) do
     for _,row in ipairs(slot.rows) do
      for _,item in ipairs(row.items) do
@@ -142,6 +177,7 @@ function ns.BuildAlertIndex()
   end
  end
  ns.alertIndex=index
+ ns.BuildTooltipIndex()
 end
 
 local function TooltipColor()
@@ -173,12 +209,12 @@ local function AddEntry(tooltip,e,name)
  end
 end
 local function AddLines(tooltip,data)
- if not ns.index or not data or not tooltip or not tooltip.AddLine then return end
+ if not ns.tooltipIndex or not data or not tooltip or not tooltip.AddLine then return end
  local id=data.id
  if not Plain(id) or type(id)~="number" then return end
- for _,e in ipairs(ns.index[id] or {}) do AddEntry(tooltip,e) end
+ for _,e in ipairs(ns.tooltipIndex[id] or {}) do AddEntry(tooltip,e) end
  for _,give in ipairs(ns.data.turnins[id] or {}) do
-  for _,e in ipairs(ns.index[give] or {}) do
+  for _,e in ipairs(ns.tooltipIndex[give] or {}) do
    local copy={id=e.id,pos=e.pos,rank=e.rank,note=e.note,spec=e.spec,slot=e.slot}
    AddEntry(tooltip,copy,ns.data.items[give] and ns.data.items[give].n)
   end
