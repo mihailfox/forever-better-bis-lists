@@ -75,12 +75,16 @@ local function notify(message, isError)
 end
 
 local function sendPacket(target, message)
-    for _, accountCheck in ipairs({ IsTrialAccount, IsVeteranTrialAccount }) do
-        if type(accountCheck) == "function" then
-            local ok, restricted = pcall(accountCheck)
-            if ok and restricted == true then
-                return false, "Trial and Veteran accounts cannot send addon messages in WoW: Forever; use Export/Import instead"
-            end
+    if type(IsTrialAccount) == "function" then
+        local ok, restricted = pcall(IsTrialAccount)
+        if ok and restricted == true then
+            return false, "Trial accounts cannot send addon messages in WoW: Forever; use Export/Import instead"
+        end
+    end
+    if type(IsVeteranTrialAccount) == "function" then
+        local ok, restricted = pcall(IsVeteranTrialAccount)
+        if ok and restricted == true then
+            return false, "Veteran accounts cannot send addon messages in WoW: Forever; use Export/Import instead"
         end
     end
 
