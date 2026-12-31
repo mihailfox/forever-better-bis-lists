@@ -693,8 +693,8 @@ local function BuildCustomListTargetCard(parent, top)
 
             local listID = list.id
             local className = ns.CLASS_NAMES[list.class] or list.class
-            if list.race and list.race ~= "" then
-                className = className .. " / " .. list.race
+            if list.faction and list.faction ~= "" then
+                className = className .. " / " .. list.faction
             end
             local label = ("%s  |cff85858d%s · %d items|r"):format(
                 list.name, className, #list.items
