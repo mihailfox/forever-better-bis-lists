@@ -14,6 +14,7 @@ local listOffset, itemOffset = 0, 0
 local listRows, itemRows = {}, {}
 local requestedItems = {}
 local failedItems = {}
+local itemMetadata = {}
 local currentClass, currentRace
 local deleteConfirm = false
 
@@ -200,7 +201,29 @@ local STATUS = {
 }
 
 local function ItemDisplay(itemID, list)
-    local metadata = ns.CustomLists.ResolveItem(itemID)
+    local metadata = itemMetadata[itemID]
+    if not metadata and not requestedItems[itemID] and not failedItems[itemID] then
+        requestedItems[itemID] = true
+        local synchronous = true
+        local info = ns.CustomLists.ResolveItem(itemID, function(resolved)
+            requestedItems[itemID] = nil
+            if resolved then
+                itemMetadata[itemID] = resolved
+            else
+                failedItems[itemID] = true
+            end
+            if not synchronous and selectedID == list.id then
+                ns.RefreshCustomLists()
+            end
+        end)
+        synchronous = false
+        if info then
+            itemMetadata[itemID] = info
+            requestedItems[itemID] = nil
+        end
+        metadata = itemMetadata[itemID]
+    end
+
     if not metadata then
         return "Item " .. tostring(itemID), "Interface\\Icons\\INV_Misc_QuestionMark",
             "unknown", nil
@@ -332,22 +355,6 @@ local function RefreshItemRows()
             row.down:SetEnabled(entryIndex < #list.items)
             row:Show()
 
-            local itemID, listID = entry.itemID, list.id
-            if not requestedItems[itemID] and not failedItems[itemID] then
-                local metadata = ns.CustomLists.ResolveItem(itemID)
-                if not metadata then
-                    requestedItems[itemID] = true
-                    ns.CustomLists.ResolveItem(itemID, function(resolved)
-                        requestedItems[itemID] = nil
-                        if not resolved then
-                            failedItems[itemID] = true
-                        end
-                        if selectedID == listID then
-                            ns.RefreshCustomLists()
-                        end
-                    end)
-                end
-            end
         else
             row.itemID = nil
             row:Hide()
