@@ -649,7 +649,7 @@ local function BuildCustomListTargetCard(parent, top)
     local card = CreateCard(
         parent,
         "CUSTOM LIST TARGETS",
-        "Selected lists trigger loot/reward alerts and add membership lines to item tooltips. These targets do not change BiS class/spec filters.",
+        "When Notifications are enabled, selected lists trigger loot/reward alerts. Selected lists also add membership lines to item tooltips. BiS class/spec filters remain independent.",
         top,
         258
     )
@@ -693,6 +693,9 @@ local function BuildCustomListTargetCard(parent, top)
 
             local listID = list.id
             local className = ns.CLASS_NAMES[list.class] or list.class
+            if list.race and list.race ~= "" then
+                className = className .. " / " .. list.race
+            end
             local label = ("%s  |cff85858d%s · %d items|r"):format(
                 list.name, className, #list.items
             )
