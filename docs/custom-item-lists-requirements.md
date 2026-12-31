@@ -221,7 +221,7 @@ Requirements:
 - Never overwrite a list on receipt. Import as a separate list and acknowledge success or failure to the sender.
 - Expire stalled offers/transfers and limit pending offers. Check `C_ChatInfo.InChatMessagingLockdown()` and `C_ChatInfo.AreOutgoingAddonChatMessagesRestricted()` before sending, and display a clear reason when transmission is blocked. Sharing is a convenience transport for list data, not a way to execute remote code.
 - Respect the Forever restriction on outgoing addon messages for Trial and Veteran accounts. Keep manual text Export/Import available as the fallback.
-- Keep manual text Export/Import as a fallback. It also works when the other player does not have the addon, or when the account cannot send addon messages.
+- Keep manual text Export/Import as a fallback. Exported text can be shared through Discord, a website or a normal whisper even if the recipient does not have the addon; the recipient must install the addon before importing it into the game. Manual transfer also works when an account cannot send addon messages.
 
 **Item search**
 
