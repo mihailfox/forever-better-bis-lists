@@ -261,7 +261,7 @@ function M.OnAddonMessage(prefix, message, channel, sender)
     if #message > 255 then return end
 
     local command = message:match("^([A-Z])|")
-    local transferID = message:match("^[A-Z]|(%d+)|")
+    local transferID = message:match("^[A-Z]|(%d+)")
     if not command or not transferID then return end
 
     if command == "O" then
