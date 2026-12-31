@@ -75,6 +75,15 @@ local function notify(message, isError)
 end
 
 local function sendPacket(target, message)
+    for _, accountCheck in ipairs({ IsTrialAccount, IsVeteranTrialAccount }) do
+        if type(accountCheck) == "function" then
+            local ok, restricted = pcall(accountCheck)
+            if ok and restricted == true then
+                return false, "Trial and Veteran accounts cannot send addon messages in WoW: Forever; use Export/Import instead"
+            end
+        end
+    end
+
     if type(message) ~= "string" or #message > 255 then
         return false, "share packet exceeds the 255-byte addon-message limit"
     end
