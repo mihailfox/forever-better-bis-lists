@@ -237,8 +237,10 @@ Keep responsibilities separated:
 2. **Custom list storage** — CRUD, validation, stable IDs, ordering and SavedVariables migration.
 3. **Item resolver** — parses hyperlinks/IDs, requests client item data, tracks pending metadata and refreshes the UI.
 4. **Custom list UI** — list manager, class profile summary and item editor.
-5. **Notification index** — merges selected custom-list item IDs with the existing BiS notification matching path without changing built-in selection semantics.
-6. **Tooltip index** — merges selected custom-list membership with built-in tooltip entries while preserving their distinct presentation.
+5. **Import/export and sharing** — serializes lists as validated data, and optionally transports them through accepted whisper addon messages.
+6. **Item search** — searches the bundled BiS item names and client-known item metadata, then uses the existing asynchronous item resolver.
+7. **Notification index** — merges selected custom-list item IDs with the existing BiS notification matching path without changing built-in selection semantics.
+8. **Tooltip index** — merges selected custom-list membership with built-in tooltip entries while preserving their distinct presentation.
 
 A custom list should be a separate data source, not a synthetic BiS specialization. It must not mutate `ns.data.specs`, `ns.data.items` or the generated guide rows.
 
@@ -251,16 +253,19 @@ The feature is complete when all of the following hold:
 3. Druid profiles identify Idols, Paladin profiles identify Librams, and Shaman profiles identify Totems as class relics rather than ordinary ranged weapons.
 4. Hunter profiles include the appropriate ranged weapon categories.
 5. Faction-level weapon-training summaries and level-gated armor proficiency are represented without presenting mixed character access as universally usable.
-6. A user can add an item by hyperlink or ID, see its resolved metadata when available, add a note, reorder it and remove it.
-7. Lists and their order survive `/reload` and client restart.
-8. Selecting a custom list in Notification Options causes its items to match the enabled group-loot and quest-reward notification sources.
-9. Custom-list selection does not reset or replace the existing BiS class/spec notification targets.
-10. Tooltip entries reflect selected custom lists and are independent of the main-window class dropdown.
-11. An item matching multiple custom lists and/or built-in BiS targets produces one aggregated alert.
-12. Turn-in/token mappings continue to work for custom-list result items.
-13. Deleting a selected list removes stale notification references.
-14. Existing built-in BiS browsing, ranking, tooltips and notifications continue to behave as before.
-15. Lua 5.1 syntax, data validation, package validation and new unit/static tests pass.
+6. A user can add an item by hyperlink, ID or name search; see its resolved metadata when available; add a note; reorder it; and remove it.
+7. A user can export a list to a versioned text format and import it as a new list without overwriting an existing list.
+8. Two addon users can share a list through an accepted whisper transfer, with chunk validation and an import confirmation.
+9. Users can still exchange text exports when in-game addon-message sending is unavailable or the receiver does not have the addon.
+10. Lists and their order survive `/reload` and client restart.
+11. Selecting a custom list in Notification Options causes its items to match the enabled group-loot and quest-reward notification sources.
+12. Custom-list selection does not reset or replace the existing BiS class/spec notification targets.
+13. Tooltip entries reflect selected custom lists and are independent of the main-window class dropdown.
+14. An item matching multiple custom lists and/or built-in BiS targets produces one aggregated alert.
+15. Turn-in/token mappings continue to work for custom-list result items.
+16. Deleting a selected list removes stale notification references.
+17. Existing built-in BiS browsing, ranking, tooltips and notifications continue to behave as before.
+18. Lua 5.1 syntax, data validation, package validation and new unit/static tests pass.
 
 ## 8. Suggested implementation order
 
