@@ -32,6 +32,8 @@ jobs:
         run: lua5.1 tools/tests/test_custom_lists.lua
       - name: Test custom list alert integration
         run: lua5.1 tools/tests/test_custom_list_alerts.lua
+      - name: Test custom list sharing integration
+        run: lua5.1 tools/tests/test_custom_list_sharing.lua
       - name: Validate TOC and package addon
         run: |
           python3 - <<'PY'
@@ -41,7 +43,7 @@ jobs:
           toc = (root / "ForeverBetterBiSLists.toc").read_text()
           entries = [line.strip() for line in toc.splitlines()
                      if line.strip().endswith(".lua")]
-          assert entries == ["Data.lua", "Core.lua", "ClassProfiles.lua", "CustomLists.lua", "Window.lua", "CustomListsWindow.lua", "Options.lua", "Minimap.lua"], entries
+          assert entries == ["Data.lua", "Core.lua", "ClassProfiles.lua", "CustomLists.lua", "CustomListsShare.lua", "Window.lua", "CustomListsWindow.lua", "Options.lua", "Minimap.lua"], entries
           for name in entries:
               assert (root / name).is_file(), name
           with zipfile.ZipFile("ForeverBetterBiSLists.zip", "w", zipfile.ZIP_DEFLATED) as archive:
