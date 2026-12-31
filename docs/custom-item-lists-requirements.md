@@ -48,7 +48,7 @@ The user must be able to:
 2. Create a new list.
 3. Enter a list name.
 4. Select one of the nine supported classes as the starting class.
-5. Optionally select a race to narrow race-dependent weapon proficiencies. Leaving race unset means the profile represents the class-wide set of proficiencies available across its races.
+5. Optionally select a race when the class has documented race-dependent weapon access. The current matrix exposes race selection for Warrior, Hunter and Druid only. Leaving race unset preserves race-dependent categories as such rather than assuming a specific character race.
 6. Review the class equipment profile before adding items.
 7. Save the list.
 
