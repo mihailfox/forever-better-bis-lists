@@ -9,7 +9,7 @@ local PREFIX = "FBISL"
 local CHUNK_SIZE = 220
 local SEND_INTERVAL = 1.10
 local MAX_TRANSFER_BYTES = 32768
-local MAX_CHUNKS = math.ceil(MAX_TRANSFER_BYTES / CHUNK_SIZE)
+local MAX_CHUNKS = math.ceil(MAX_TRANSFER_BYTES / (CHUNK_SIZE - 3))
 local TIMEOUT_SECONDS = 180
 
 local pendingIncoming = {}
@@ -166,18 +166,64 @@ local function normalizeTarget(target)
     return target
 end
 
+local function chunkEnd(data, first)
+    local last = math.min(first + CHUNK_SIZE - 1, #data)
+    if last >= #data then return last end
+
+    local byte = data:byte(last)
+    if byte and byte >= 0x80 and byte <= 0xBF then
+        -- Back up over UTF-8 continuation bytes, then exclude the leading byte.
+        while last >= first do
+            byte = data:byte(last)
+            if not byte or byte < 0x80 or byte > 0xBF then break end
+            last = last - 1
+        end
+        byte = last >= first and data:byte(last) or nil
+        if byte and byte >= 0xC2 and byte <= 0xF4 then
+            last = last - 1
+        end
+    elseif byte and byte >= 0xC2 and byte <= 0xF4 then
+        -- The chunk would otherwise end directly after a UTF-8 leading byte.
+        last = last - 1
+    end
+    return last
+end
+
+local function countChunks(data)
+    local count, first = 0, 1
+    while first <= #data do
+        local last = chunkEnd(data, first)
+        if last < first then return nil end
+        count = count + 1
+        first = last + 1
+    end
+    return count
+end
+
 local function startChunkQueue(target, transferID, data)
-    local total = math.ceil(#data / CHUNK_SIZE)
+    local total = countChunks(data)
+    if not total or total < 1 or total > MAX_CHUNKS then
+        return false, "list requires too many message chunks"
+    end
+
     queue = {}
-    for sequence = 1, total do
-        local first = ((sequence - 1) * CHUNK_SIZE) + 1
-        local chunk = data:sub(first, first + CHUNK_SIZE - 1)
+    local first = 1
+    local sequence = 0
+    while first <= #data do
+        local last = chunkEnd(data, first)
+        if last < first then
+            return false, "could not split list data at a UTF-8 character boundary"
+        end
+        sequence = sequence + 1
+        local chunk = data:sub(first, last)
         local packet = ("D|%s|%d|%s"):format(transferID, sequence, chunk)
         if #packet > 255 then
             return false, "share packet exceeds the game client's message limit"
         end
         queue[#queue + 1] = packet
+        first = last + 1
     end
+
     queue[#queue + 1] = "E|" .. transferID
     outgoing.status = "sending"
     outgoing.created = now()
@@ -273,8 +319,8 @@ function M.Send(listID, target)
         return false, "list is too large for in-game sharing; use Export/Import instead"
     end
 
-    local total = math.ceil(#data / CHUNK_SIZE)
-    if total < 1 or total > MAX_CHUNKS then
+    local total = countChunks(data)
+    if not total or total < 1 or total > MAX_CHUNKS then
         return false, "list exceeds the in-game transfer limit"
     end
 
@@ -323,7 +369,8 @@ function M.OnAddonMessage(prefix, message, channel, sender)
             or not expectedChecksum or expectedChecksum < 0
             or not total or total < 1 or total > MAX_CHUNKS
             or not itemCount or itemCount < 0 or itemCount > 500
-            or total ~= math.ceil(bytes / CHUNK_SIZE)
+            or total < math.ceil(bytes / CHUNK_SIZE)
+            or total > math.ceil(bytes / (CHUNK_SIZE - 3))
             or not listName or listName == "" or #listName > 48 then
             return
         end
