@@ -249,11 +249,7 @@ local function AlertMatches(id)
  if #rows==0 and #customRows==0 then return end
 
  local item=ns.data.items[id]
- local metadata
- if not item and #customRows>0 and ns.CustomLists then
-  metadata=ns.CustomLists.ResolveItem(id)
- end
- local name=(item and item.n) or (metadata and metadata.name) or ("Item "..id)
+ local name=(item and item.n) or ("Item "..id)
  local matches,seen={},{}
  for _,e in ipairs(rows) do
   local label=(ns.CLASS_NAMES[e.class] or e.class).." "..e.spec.name.." - "..e.slot.label
@@ -278,13 +274,30 @@ local function Notify(id,source,key)
  if not a or not a.enabled or type(id)~="number" or not Plain(id) then return end
  if source=="drop" and not a.drops then return end
  if source=="quest" and not a.questRewards then return end
- local name,matches,metadata=AlertMatches(id)
+ local name,matches=AlertMatches(id)
  if not name then return end
  local now=GetTime and GetTime() or 0
  key=tostring(key or (source..":"..id))
  if recent[key] and now-recent[key]<8 then return end
  recent[key]=now
  for k,t in pairs(recent) do if now-t>60 then recent[k]=nil end end
+
+ local metadata
+ local customRows=ns.customListAlertIndex and ns.customListAlertIndex[id]
+ if a.visual and not ns.data.items[id] and customRows and #customRows>0 and ns.CustomLists then
+  local resolving=true
+  metadata=ns.CustomLists.ResolveItem(id,function(resolved)
+   if not resolving and resolved and ns.db.alerts.enabled and ns.db.alerts.visual
+      and (source~="drop" or ns.db.alerts.drops)
+      and (source~="quest" or ns.db.alerts.questRewards)
+      and ns.ShowItemAlert then
+    ns.ShowItemAlert(id,resolved.name,matches,source,nil,resolved)
+   end
+  end)
+  resolving=false
+  if metadata and metadata.name then name=metadata.name end
+ end
+
  if a.visual and ns.ShowItemAlert then ns.ShowItemAlert(id,name,matches,source,nil,metadata) end
  if a.audio and ns.PlayAlertSound then ns.PlayAlertSound() end
 end
