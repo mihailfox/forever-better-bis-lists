@@ -135,30 +135,6 @@ local function startChunkQueue(target, transferID, data)
     outgoing.totalChunks = total
     outgoing.nextTarget = target
     queueElapsed = 0
-    if queueFrame then
-        queueFrame:SetScript("OnUpdate", function(self, elapsed)
-            queueElapsed = queueElapsed + elapsed
-            if queueElapsed < SEND_INTERVAL then return end
-            queueElapsed = 0
-
-            local packet = table.remove(queue, 1)
-            if not packet then
-                self:SetScript("OnUpdate", nil)
-                outgoing.status = "awaiting-confirmation"
-                outgoing.created = now()
-                notify("List data sent. Waiting for the recipient's confirmation.")
-                return
-            end
-
-            local sent, sendError = sendPacket(outgoing.target, packet)
-            if not sent then
-                queue = {}
-                self:SetScript("OnUpdate", nil)
-                outgoing = nil
-                notify("List transfer stopped: " .. tostring(sendError), true)
-            end
-        end)
-    end
     return true
 end
 
@@ -254,8 +230,8 @@ function M.Send(listID, target)
     end
 
     local transferID = newTransferID()
-    local offer = ("O|%s|%d|%d|%d|%s"):format(
-        transferID, #data, checksum(data), total, encode(list.name)
+    local offer = ("O|%s|%d|%d|%d|%d|%s"):format(
+        transferID, #data, checksum(data), total, #list.items, encode(list.name)
     )
     local sent, sendError = sendPacket(recipient, offer)
     if not sent then
@@ -289,13 +265,15 @@ function M.OnAddonMessage(prefix, message, channel, sender)
     if not command or not transferID then return end
 
     if command == "O" then
-        local bytes, expectedChecksum, total, encodedName =
-            message:match("^O|%d+|(%d+)|(%d+)|(%d+)|(.*)$")
-        bytes, expectedChecksum, total = tonumber(bytes), tonumber(expectedChecksum), tonumber(total)
+        local bytes, expectedChecksum, total, itemCount, encodedName =
+            message:match("^O|%d+|(%d+)|(%d+)|(%d+)|(%d+)|(.*)$")
+        bytes, expectedChecksum, total, itemCount =
+            tonumber(bytes), tonumber(expectedChecksum), tonumber(total), tonumber(itemCount)
         local listName = decode(encodedName)
         if not bytes or bytes < 1 or bytes > MAX_TRANSFER_BYTES
             or not expectedChecksum or expectedChecksum < 0
             or not total or total < 1 or total > MAX_CHUNKS
+            or not itemCount or itemCount < 0 or itemCount > 500
             or total ~= math.ceil(bytes / CHUNK_SIZE)
             or not listName or listName == "" or #listName > 48 then
             return
@@ -313,6 +291,7 @@ function M.OnAddonMessage(prefix, message, channel, sender)
             checksum = expectedChecksum,
             totalChunks = total,
             listName = listName,
+            itemCount = itemCount,
             created = now(),
         }
         pendingIncoming[transferID] = offer
@@ -366,6 +345,7 @@ function M.OnAddonMessage(prefix, message, channel, sender)
             transfer.chunks[sequence] = chunk
             transfer.received = transfer.received + 1
         end
+        transfer.created = now()
         if transfer.ended and transfer.received == transfer.totalChunks then
             finishIncoming(transferID, transfer)
         end
@@ -376,6 +356,7 @@ function M.OnAddonMessage(prefix, message, channel, sender)
         local transfer = pendingIncoming[transferID]
         if not transfer or transfer.sender:lower() ~= sender:lower() then return end
         transfer.ended = true
+        transfer.created = now()
         if transfer.received == transfer.totalChunks then
             finishIncoming(transferID, transfer)
         end
@@ -418,7 +399,49 @@ if type(CreateFrame) == "function" then
     end)
 
     queueFrame = CreateFrame("Frame")
-    queueFrame:SetScript("OnUpdate", nil)
+    queueFrame:SetScript("OnUpdate", function(self, elapsed)
+        local timestamp = now()
+        for id, offer in pairs(pendingIncoming) do
+            if timestamp - offer.created > TIMEOUT_SECONDS then
+                pendingIncoming[id] = nil
+                notify("A custom-list share offer expired.")
+            end
+        end
+        if outgoing and timestamp - outgoing.created > TIMEOUT_SECONDS then
+            outgoing = nil
+            queue = {}
+            queueElapsed = 0
+            notify("Custom-list sharing timed out.", true)
+        end
+
+        if #queue == 0 then return end
+        queueElapsed = queueElapsed + elapsed
+        if queueElapsed < SEND_INTERVAL then return end
+        queueElapsed = 0
+
+        local packet = table.remove(queue, 1)
+        if not packet then
+            if outgoing then
+                outgoing.status = "awaiting-confirmation"
+                outgoing.created = now()
+                notify("List data sent. Waiting for the recipient's confirmation.")
+            end
+            return
+        end
+
+        if not outgoing then
+            queue = {}
+            return
+        end
+        local sent, sendError = sendPacket(outgoing.target, packet)
+        if not sent then
+            queue = {}
+            outgoing = nil
+            notify("List transfer stopped: " .. tostring(sendError), true)
+        else
+            outgoing.created = now()
+        end
+    end)
 end
 
 registerPrefix()
