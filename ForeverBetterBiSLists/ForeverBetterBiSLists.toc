@@ -8,6 +8,8 @@
 
 Data.lua
 Core.lua
+ClassProfiles.lua
+CustomLists.lua
 Window.lua
 Options.lua
 Minimap.lua
