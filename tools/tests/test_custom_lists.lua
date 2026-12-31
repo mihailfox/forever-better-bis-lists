@@ -194,6 +194,7 @@ check(#lists.GetAll() == 1, "invalid and dangling lists should be removed")
 check(#lists.GetList("custom-000001").items == 2, "invalid and duplicate items should be cleaned")
 check(db.alerts.customListIDs.ghost == nil, "dangling notification references should be removed")
 
+activeFaction = "Horde"
 db.customLists.byID["legacy-mage"] = {
     name = "Legacy Mage",
     class = "MAGE",
@@ -204,10 +205,9 @@ db.customLists.order[#db.customLists.order + 1] = "legacy-mage"
 check(lists.Initialize(db) == true, "legacy list migration should initialize")
 check(lists.GetList("legacy-mage").faction == "Alliance"
     and lists.GetList("legacy-mage").race == nil,
-    "legacy race values should be dropped and faction should default to the active character")
+    "legacy character values should be removed while known faction intent is preserved")
 check(db.customLists.schemaVersion == 2, "custom list schema should be upgraded to v2")
 
-activeFaction = "Horde"
 local created, err = lists.CreateList("Raid Utility", "DRUID")
 check(created ~= nil, "list creation failed: " .. tostring(err))
 check(created.faction == "Horde", "new lists should default to the active character faction")
