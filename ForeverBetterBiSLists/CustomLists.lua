@@ -594,7 +594,13 @@ local MAX_EXPORT_BYTES = 32768
 local MAX_IMPORT_ITEMS = 500
 
 local function encodeField(value)
-    return (tostring(value or ""):gsub("([^%w%-%_%.~])", function(character)
+    -- Keep normal text readable in logged addon messages. Escape only the format
+    -- delimiters, percent signs and control characters that could corrupt the record.
+    local text = tostring(value or "")
+    text = text:gsub("([%%|:])", function(character)
+        return string.format("%%%02X", string.byte(character))
+    end)
+    return (text:gsub("(%c)", function(character)
         return string.format("%%%02X", string.byte(character))
     end))
 end
