@@ -20,6 +20,9 @@ C_Item = {
     RequestLoadItemDataByID = function(itemID)
         requestedItemID = itemID
     end,
+    GetItemIDForItemInfo = function(value)
+        if value == "Exact Name Lookup Item" then return 9876 end
+    end,
 }
 
 local function loadModule(path)
@@ -343,6 +346,14 @@ check(#cachedName == 1 and cachedName[1].itemID == 1234,
 local tooShort, tooShortError = lists.SearchItems("x", 20)
 check(#tooShort == 0 and tooShortError ~= nil,
     "one-character names should not trigger a broad item scan")
+itemData[9876] = {
+    "Exact Name Lookup Item", "|Hitem:9876|h[Exact Name Lookup Item]|h", 3, 60, 40,
+    "Weapon", "Staves", 1, "INVTYPE_2HWEAPON", 789, 1, 2, 10,
+}
+local apiNameSearch = lists.SearchItems("Exact Name Lookup Item", 20)
+check(#apiNameSearch == 1 and apiNameSearch[1].itemID == 9876
+    and apiNameSearch[1].exact,
+    "exact name lookup should use C_Item.GetItemIDForItemInfo when available")
 
 -- Portable import/export preserves list metadata, item order, IDs and notes.
 check(lists.SetItemNote(copied.id, 22397, "note | with: delimiters and 100% value") == true,
