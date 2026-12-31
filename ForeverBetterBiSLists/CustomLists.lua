@@ -42,6 +42,19 @@ local function normalizedName(name)
     return result
 end
 
+local function resolveRace(class, race)
+    local value = trim(race or "")
+    if value == "" then return nil end
+
+    local normalized = ns.ClassProfiles and ns.ClassProfiles.NormalizeRace(class, value)
+    if normalized then return normalized end
+
+    if ns.ClassProfiles and ns.ClassProfiles.HasRaceOptions(class) then
+        return nil, "select a race listed for this class"
+    end
+    return nil, "race refinement is not applicable to this class"
+end
+
 local function uniqueName(name, class, exceptID)
     local wanted = name:lower()
     for id, list in pairs(store.byID) do
@@ -86,8 +99,7 @@ local function normalizeList(id, raw)
     local name = normalizedName(raw.name)
     if name == "" then name = "Untitled List" end
 
-    local race = trim(raw.race or "")
-    if race == "" then race = nil end
+    local race = ns.ClassProfiles.NormalizeRace(class, raw.race or "")
 
     return {
         id = id,
@@ -209,13 +221,14 @@ function M.CreateList(name, class, race)
     name = normalizedName(name)
     if name == "" then return nil, "list name cannot be empty" end
     if not validClass(class) then return nil, "select a supported class" end
+    local normalizedRace, raceError = resolveRace(class, race)
+    if raceError then return nil, raceError end
     if not uniqueName(name, class) then
         return nil, "a list with that name already exists for this class"
     end
 
     local id = makeID()
-    local list = { id = id, name = name, class = class, race = trim(race or ""), items = {} }
-    if list.race == "" then list.race = nil end
+    local list = { id = id, name = name, class = class, race = normalizedRace, items = {} }
     store.byID[id] = list
     store.order[#store.order + 1] = id
     refreshTargetIndexes()
@@ -241,13 +254,14 @@ function M.SetListProfile(id, class, race)
     local list = store and store.byID[id]
     if not list then return false, "list not found" end
     if not validClass(class) then return false, "select a supported class" end
+    local normalizedRace, raceError = resolveRace(class, race)
+    if raceError then return false, raceError end
     if not uniqueName(list.name, class, id) then
         return false, "a list with that name already exists for this class"
     end
 
     list.class = class
-    race = trim(race or "")
-    list.race = race ~= "" and race or nil
+    list.race = normalizedRace
     refreshTargetIndexes()
     return true
 end
