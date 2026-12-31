@@ -247,6 +247,10 @@ check(lists.GetList(raceFreeMage.id).faction == "Horde",
     "rejected faction values must not overwrite the saved faction")
 local sameNameOtherClass = lists.CreateList("Raid Utility", "MAGE")
 check(sameNameOtherClass ~= nil, "the same name may be reused for another class")
+local completeUTF8Name = string.rep("x", 46) .. "ș" .. "tail"
+local utf8NamedList = assert(lists.CreateList(completeUTF8Name, "HUNTER", "Alliance"))
+check(utf8NamedList.name == string.rep("x", 46) .. "ș",
+    "list-name length limits should preserve a complete UTF-8 character at the boundary")
 
 local added = lists.AddItem(created.id,
     "|cffa335ee|Hitem:22397::::::::60:::::|h[Idol of Rejuvenation]|h|r",
@@ -259,6 +263,11 @@ check(lists.AddItem(created.id, "22400") ~= nil, "numeric item ID strings should
 check(lists.MoveItem(created.id, 22397, 2) == true, "item reorder failed")
 local reordered = lists.GetList(created.id)
 check(reordered.items[2].itemID == 22397, "reorder did not preserve the requested order")
+local oversizedUTF8Note = string.rep("n", 179) .. "ș"
+check(lists.SetItemNote(created.id, 22397, oversizedUTF8Note) == true,
+    "UTF-8 note update failed")
+check(lists.GetList(created.id).items[2].note == string.rep("n", 179),
+    "note byte limits should not split a multi-byte UTF-8 character")
 check(lists.SetItemNote(created.id, 22397, "Updated note") == true, "note update failed")
 check(lists.GetList(created.id).items[2].note == "Updated note", "note update was not persisted")
 check(lists.RemoveItem(created.id, "item:22400") == true, "item removal failed")
