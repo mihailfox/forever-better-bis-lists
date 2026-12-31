@@ -646,69 +646,92 @@ local function BuildTargetCard(parent, top)
 end
 
 local function BuildCustomListTargetCard(parent, top)
-    local lists = ns.CustomLists and ns.CustomLists.GetAll() or {}
-    local rows = math.ceil(#lists / 2)
-    local height = #lists > 0 and (78 + rows * 30) or 126
     local card = CreateCard(
         parent,
         "CUSTOM LIST TARGETS",
         "Selected lists trigger loot/reward alerts and add membership lines to item tooltips. These targets do not change BiS class/spec filters.",
         top,
-        height
+        258
     )
 
-    if #lists == 0 then
-        local empty = Label(card, "No custom lists exist yet. Create a list to configure it as a notification target.", "GameFontHighlightSmall")
-        empty:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -65)
-        empty:SetPoint("TOPRIGHT", card, "TOPRIGHT", -18, -65)
-        empty:SetJustifyH("LEFT")
+    local scroll = CreateFrame("ScrollFrame", nil, card, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -62)
+    scroll:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -30, 40)
+    scroll:EnableMouseWheel(true)
 
-        local open = Button(card, "Open Custom List Manager", 180, function()
-            if ns.ToggleCustomLists then
-                ns.ToggleCustomLists(true)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(540, 1)
+    scroll:SetScrollChild(content)
+    scroll:SetScript("OnSizeChanged", function(self)
+        content:SetWidth(math.max(200, self:GetWidth() - 8))
+    end)
+
+    local empty = Label(
+        content,
+        "No custom lists exist yet. Create a list in the Custom List Manager to configure notification targets.",
+        "GameFontHighlightSmall"
+    )
+    empty:SetPoint("TOPLEFT", content, "TOPLEFT", 8, -8)
+    empty:SetPoint("TOPRIGHT", content, "TOPRIGHT", -8, -8)
+    empty:SetJustifyH("LEFT")
+    empty:SetWordWrap(true)
+
+    local checkboxes = {}
+    local function RefreshTargets()
+        local lists = ns.CustomLists and ns.CustomLists.GetAll() or {}
+        local rowCount = math.ceil(#lists / 2)
+        content:SetHeight(math.max(30, rowCount * 30 + 4))
+        empty:SetShown(#lists == 0)
+
+        for index, list in ipairs(lists) do
+            local checkbox = checkboxes[index]
+            if not checkbox then
+                checkbox = Check(content, "", false, function() end)
+                checkbox.Text:SetFontObject("GameFontHighlightSmall")
+                checkboxes[index] = checkbox
             end
-        end)
-        open:SetPoint("TOPLEFT", card, "TOPLEFT", 18, -91)
-        return card
-    end
 
-    for index, list in ipairs(lists) do
-        local column = (index - 1) % 2
-        local row = math.floor((index - 1) / 2)
-        local className = ns.CLASS_NAMES[list.class] or list.class
-        local label = ("%s  |cff85858d%s · %d items|r"):format(
-            list.name, className, #list.items
-        )
-        local checkbox = Check(
-            card,
-            label,
-            ns.CustomLists.IsNotificationEnabled(list.id),
-            function(value)
-                local ok, err = ns.CustomLists.SetNotificationEnabled(list.id, value)
+            local listID = list.id
+            local className = ns.CLASS_NAMES[list.class] or list.class
+            local label = ("%s  |cff85858d%s · %d items|r"):format(
+                list.name, className, #list.items
+            )
+            checkbox.Text:SetText(label)
+            checkbox.Text:SetWidth(245)
+            checkbox:ClearAllPoints()
+            checkbox:SetPoint(
+                "TOPLEFT",
+                content,
+                "TOPLEFT",
+                4 + ((index - 1) % 2) * 270,
+                -2 - math.floor((index - 1) / 2) * 30
+            )
+            checkbox:SetChecked(ns.CustomLists.IsNotificationEnabled(listID))
+            checkbox:SetScript("OnClick", function(self)
+                local ok, err = ns.CustomLists.SetNotificationEnabled(listID, self:GetChecked() == true)
                 if not ok then
                     print("|cffffd100BiS Lists|r custom-list target:", err or "update failed")
-                    return
+                    self:SetChecked(not self:GetChecked())
                 end
-                ns.BuildAlertIndex()
-            end
-        )
-        checkbox:SetPoint(
-            "TOPLEFT",
-            card,
-            "TOPLEFT",
-            18 + column * 292,
-            -62 - row * 30
-        )
-        checkbox.Text:SetFontObject("GameFontHighlightSmall")
-        checkbox.Text:SetWidth(265)
+            end)
+            checkbox:Show()
+        end
+
+        for index = #lists + 1, #checkboxes do
+            checkboxes[index]:Hide()
+        end
     end
+
+    ns.RefreshCustomListTargetOptions = RefreshTargets
 
     local open = Button(card, "Open Custom List Manager", 180, function()
         if ns.ToggleCustomLists then
             ns.ToggleCustomLists(true)
         end
     end)
-    open:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 18, 10)
+    open:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 18, 8)
+
+    RefreshTargets()
     return card
 end
 
