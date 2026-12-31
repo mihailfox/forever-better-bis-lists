@@ -299,11 +299,19 @@ end
 local function RefreshItemRows()
     local list = selectedID and ns.CustomLists.GetList(selectedID)
     if not list then
-        frame.detailTitle:SetText("Select or create a list")
-        frame.detailSub:SetText("Add your own item IDs or item links. Lists are shared across this WoW account.")
-        frame.profileSummary:SetText("")
+        local class = currentClass or (ns.playerClass or select(2, UnitClass("player")) or "WARRIOR")
+        local raceApplicable = ns.ClassProfiles.HasRaceOptions(class)
+        local profile = ns.ClassProfiles.Get(class, raceApplicable and currentRace or nil)
+        frame.detailTitle:SetText("Create a custom list")
+        frame.detailSub:SetText(("New list  •  %s  •  %s"):format(
+            ClassLabel(class), raceApplicable and (currentRace ~= "" and currentRace or "Any race")
+                or "No race refinement"
+        ))
+        frame.profileSummary:SetText(profile and profile.summary or
+            "No equipment compatibility profile is available.")
         frame.classPicker:Show()
-        frame.racePicker:Show()
+        frame.raceLabel:SetShown(raceApplicable)
+        frame.racePicker:SetShown(raceApplicable)
         frame.itemEdit:Disable()
         frame.noteEdit:Disable()
         frame.addButton:Disable()
