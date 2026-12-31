@@ -175,6 +175,24 @@ for _, packet in ipairs(sentPackets) do
         "user-generated list data should use the logged addon-message API when available")
 end
 
+-- Older clients without the logged sender should still use the legacy API.
+local loggedSender = C_ChatInfo.SendAddonMessageLogged
+local beforeLegacyPackets = #sentPackets
+C_ChatInfo.SendAddonMessageLogged = nil
+promptResponse = nil
+promptOffer = nil
+activePlayer = "Sender"
+local legacySent = sender.share.Send(list.id, "Receiver")
+check(legacySent == true and promptResponse ~= nil,
+    "legacy addon-message API should remain available as a compatibility fallback")
+activePlayer = "Receiver"
+promptResponse(false)
+check(#sentPackets == beforeLegacyPackets + 2
+    and sentPackets[beforeLegacyPackets + 1].logged == false
+    and sentPackets[beforeLegacyPackets + 2].logged == false,
+    "legacy clients should send and receive through the ordinary addon-message event")
+C_ChatInfo.SendAddonMessageLogged = loggedSender
+
 -- Messaging lockdown and realm-level restrictions should fail before sending.
 activePlayer = "Sender"
 local previousPacketCount = #sentPackets
