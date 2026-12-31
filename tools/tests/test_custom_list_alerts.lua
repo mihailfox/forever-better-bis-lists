@@ -113,7 +113,7 @@ check(matches[1]:find("Mage Frost - Head", 1, true) ~= nil,
 check(matches[2]:find("Raid Utility", 1, true) ~= nil
     and matches[2]:find("Alliance", 1, true) ~= nil
     and matches[2]:find("healing set", 1, true) ~= nil,
-    "custom match should preserve list, race and note context")
+    "custom match should preserve list, faction and note context")
 check(matches[3]:find("Caster Extras", 1, true) ~= nil,
     "second custom list should also be represented")
 
