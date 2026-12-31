@@ -8,10 +8,14 @@ local now = 100
 local sentPackets = {}
 local chatMessagingLocked = false
 local outgoingMessagesRestricted = false
+local trialAccount = false
+local veteranAccount = false
 
 UnitName = function(unit)
     if unit == "player" then return activePlayer end
 end
+IsTrialAccount = function() return trialAccount end
+IsVeteranTrialAccount = function() return veteranAccount end
 UnitFactionGroup = function(unit)
     if unit == "player" then return "Alliance" end
 end
@@ -189,5 +193,21 @@ check(restrictedSent == false and tostring(restrictedError):find("restricts", 1,
 check(#sentPackets == previousPacketCount,
     "realm-level restrictions should prevent any addon message from being transmitted")
 outgoingMessagesRestricted = false
+
+trialAccount = true
+local trialSent, trialError = sender.share.Send(list.id, "Receiver")
+check(trialSent == false and tostring(trialError):find("Trial accounts", 1, true) ~= nil,
+    "trial accounts should receive a clear addon-sharing restriction message")
+check(#sentPackets == previousPacketCount,
+    "trial account restriction should prevent addon messages from being transmitted")
+trialAccount = false
+
+veteranAccount = true
+local veteranSent, veteranError = sender.share.Send(list.id, "Receiver")
+check(veteranSent == false and tostring(veteranError):find("Veteran accounts", 1, true) ~= nil,
+    "veteran accounts should receive a clear addon-sharing restriction message")
+check(#sentPackets == previousPacketCount,
+    "veteran account restriction should prevent addon messages from being transmitted")
+veteranAccount = false
 
 print("Custom list sharing integration tests passed.")
