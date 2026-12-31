@@ -199,6 +199,16 @@ check(#lists.GetSelectedIDs() == 2,
     "legacy and newly selected list IDs should both be returned in list order")
 check(lists.SetNotificationEnabled(copied.id, true) == true, "second notification selection failed")
 check(#lists.GetSelectedIDs() == 3, "multiple custom lists should be selectable")
+
+local selectedIndex = lists.BuildSelectedItemIndex()
+check(selectedIndex[22397] and #selectedIndex[22397] == 2,
+    "selected custom item index should include matching memberships from both selected lists")
+check(selectedIndex[22397][1].class == "DRUID" and selectedIndex[22397][2].class == "DRUID",
+    "custom item index should retain the class profile for each membership")
+check(selectedIndex[100] and #selectedIndex[100] == 1,
+    "custom item index should include items from legacy selected lists")
+check(selectedIndex[22400] == nil,
+    "removed items should not remain in the selected custom item index")
 check(#lists.GetListsContainingItem(22397, true) == 2,
     "selected duplicate list memberships should both be queryable")
 check(lists.RenameList(created.id, "Renamed Utility") == true, "list rename failed")
