@@ -206,7 +206,7 @@ Requirements:
 
 - Export one list as a versioned plain-text string beginning with `FBISL:1`.
 - Include list name, class, faction, ordered item IDs and notes. Do not export volatile item metadata or notification-target settings.
-- Percent-encode free-text fields so the format is safe to paste into an edit box, whisper outside the addon, Discord or another text channel.
+- Escape format delimiters, percent signs and control characters while keeping normal names and notes readable in the exported text.
 - Parse the format as data only. Never use `loadstring`, Lua table evaluation or executable import payloads.
 - Import creates a new list; it never replaces an existing list. If the class already has a list with the same name, append an Imported suffix and a sequence number.
 - Validate the format version, class, faction, item IDs, duplicate IDs, note lengths and payload size before creating the list.
@@ -214,11 +214,13 @@ Requirements:
 **In-game sharing**
 
 - Add a Share action that sends a private addon-message offer to a named player using the `WHISPER` addon channel.
+- Prefer `C_ChatInfo.SendAddonMessageLogged` for user-generated list content and receive it through `CHAT_MSG_ADDON_LOGGED`. Use the legacy addon-message API only as a compatibility fallback.
 - The receiver must have this addon installed and enabled. The receiver sees the sender, list name and item count, then explicitly accepts or declines.
 - Only after acceptance, send the export payload in ordered chunks. Each message must remain below the game's 255-byte addon-message limit; use a conservative send interval to respect per-prefix throttling.
 - Include a transfer ID, expected byte length, checksum and chunk count. Do not import until all chunks arrive and the reconstructed payload passes validation.
 - Never overwrite a list on receipt. Import as a separate list and acknowledge success or failure to the sender.
-- Expire stalled offers/transfers and limit pending offers. Sharing is a convenience transport for list data, not a way to execute remote code.
+- Expire stalled offers/transfers and limit pending offers. Check `C_ChatInfo.InChatMessagingLockdown()` and `C_ChatInfo.AreOutgoingAddonChatMessagesRestricted()` before sending, and display a clear reason when transmission is blocked. Sharing is a convenience transport for list data, not a way to execute remote code.
+- Respect the Forever restriction on outgoing addon messages for Trial and Veteran accounts. Keep manual text Export/Import available as the fallback.
 - Keep manual text Export/Import as a fallback. It also works when the other player does not have the addon, or when the account cannot send addon messages.
 
 **Item search**
