@@ -70,6 +70,7 @@ The profile should distinguish at least these states:
 | Available | The class can use this equipment category. |
 | Trainable | The class can learn the relevant weapon skill. |
 | Level-gated | The proficiency becomes available after a required level/trainer milestone. |
+| Talent-gated | The equipment requires a specific talent in addition to class proficiency. |
 | Race-dependent | Access depends on race or the race-specific training path. |
 | Unsupported | The class cannot use this category. |
 | Unknown | The item cannot be classified confidently from available metadata. |
@@ -81,6 +82,7 @@ The editor should show concise explanations for trainable, level-gated or race-d
 - Keep class equipment rules in a data-driven profile, separate from the UI and notification code.
 - Model weapon proficiency at class level and, where required, refine it by race.
 - Model level requirements for armor proficiencies (for example, Mail or Plate training at level 40 where applicable in WoW: Forever).
+- Model talent-gated weapon access separately from ordinary weapon training (for example, Shaman two-handed axes and maces require the Two-Handed Axes and Maces talent).
 - Treat the profile as a practical eligibility guide, not an unconditional guarantee that every individual item is equipable. Item-level class/race restrictions and unusual requirements still need to be respected.
 - Do not use the current player's usability result as the sole answer for a list assigned to a different class.
 - Allow a user to keep an item marked **Unknown** in a list. Unknown classification must not cause data loss or Lua errors.
@@ -248,7 +250,7 @@ The feature is complete when all of the following hold:
 
 ### Phase 4 — Verification and polish
 
-- Add tests for every class profile, race variation, level gate and relic category.
+- Add tests for every class profile, race variation, level gate, talent gate and relic category.
 - Add tests for SavedVariables migration, item resolution, duplicate handling, notifications, tooltip independence and de-duplication.
 - Verify in-game with at least one class that has a ranged weapon (Hunter) and each relic class (Druid, Paladin, Shaman).
 - Confirm the existing BiS guide flows are unchanged.
