@@ -89,11 +89,11 @@ local db = {
 ns.db = db
 check(ns.CustomLists.Initialize(db) == true, "custom list store should initialize")
 
-local druidList = assert(ns.CustomLists.CreateList("Raid Utility", "DRUID", "Night Elf"))
+local druidList = assert(ns.CustomLists.CreateList("Raid Utility", "DRUID", "Alliance"))
 assert(ns.CustomLists.AddItem(druidList.id, 20001, "healing set"))
 assert(ns.CustomLists.SetNotificationEnabled(druidList.id, true))
 
-local mageList = assert(ns.CustomLists.CreateList("Caster Extras", "MAGE"))
+local mageList = assert(ns.CustomLists.CreateList("Caster Extras", "MAGE", "Horde"))
 assert(ns.CustomLists.AddItem(mageList.id, 20001, "optional alternative"))
 assert(ns.CustomLists.SetNotificationEnabled(mageList.id, true))
 
@@ -111,7 +111,7 @@ check(#matches == 3, "BiS and both custom-list matches should form one combined 
 check(matches[1]:find("Mage Frost - Head", 1, true) ~= nil,
     "built-in BiS target should be represented in the combined alert")
 check(matches[2]:find("Raid Utility", 1, true) ~= nil
-    and matches[2]:find("Night Elf", 1, true) ~= nil
+    and matches[2]:find("Alliance", 1, true) ~= nil
     and matches[2]:find("healing set", 1, true) ~= nil,
     "custom match should preserve list, race and note context")
 check(matches[3]:find("Caster Extras", 1, true) ~= nil,
@@ -164,7 +164,7 @@ check(#visualAlerts == 2, "disabled quest rewards should suppress quest alerts")
 db.alerts.questRewards = true
 
 -- An unselected list must never participate in the notification index.
-local unselected = assert(ns.CustomLists.CreateList("Unselected", "HUNTER", "Tauren"))
+local unselected = assert(ns.CustomLists.CreateList("Unselected", "HUNTER", "Horde"))
 assert(ns.CustomLists.AddItem(unselected.id, 29998))
 ns.BuildAlertIndex()
 check(ns.customListAlertIndex[29998] == nil,
@@ -191,7 +191,7 @@ check(#visualAlerts == 3,
     "late metadata must not update an alert after its only matching list was deselected")
 
 -- When the list remains selected, the pending popup should refresh with the real item data.
-local asyncActive = assert(ns.CustomLists.CreateList("Async Active", "HUNTER", "Orc"))
+local asyncActive = assert(ns.CustomLists.CreateList("Async Active", "HUNTER", "Alliance"))
 assert(ns.CustomLists.AddItem(asyncActive.id, 30001))
 assert(ns.CustomLists.SetNotificationEnabled(asyncActive.id, true))
 ns.NotifyItem(30001, "drop", "roll:async-active")
