@@ -249,8 +249,6 @@ end
 
 local bisTooltip
 local activeSourceTooltip
-local pendingSourceTooltip
-local tooltipRenderGeneration=0
 
 local function HideTooltipDividers(tooltip)
  local pool=tooltip and tooltip.__fbisTooltipDividers
@@ -404,8 +402,6 @@ local function CreateBiSTooltip()
 end
 
 local function HideBiSTooltip()
- tooltipRenderGeneration=tooltipRenderGeneration+1
- pendingSourceTooltip=nil
  activeSourceTooltip=nil
 
  if bisTooltip then
@@ -466,19 +462,20 @@ end
 local function HookSourceTooltip(tooltip)
  if tooltip.__fbisSideTooltipHooked then return end
  tooltip.__fbisSideTooltipHooked=true
+
+ -- Post-calls run before the source tooltip's final Show(). Reposition again
+ -- from OnShow so the anchor calculation uses its final dimensions.
+ tooltip:HookScript("OnShow",function(self)
+  if activeSourceTooltip==self and bisTooltip and bisTooltip:IsShown() then
+   PositionBiSTooltip(self,bisTooltip)
+  end
+ end)
+
  tooltip:HookScript("OnHide",function(self)
-  if pendingSourceTooltip==self or activeSourceTooltip==self then
+  if activeSourceTooltip==self then
    HideBiSTooltip()
   end
  end)
-end
-
-local function DeferTooltipRender(callback)
- if C_Timer and C_Timer.After then
-  C_Timer.After(0,callback)
- else
-  callback()
- end
 end
 
 local function HandleItemTooltip(tooltip,data)
@@ -493,24 +490,11 @@ local function HandleItemTooltip(tooltip,data)
  if #builtInEntries==0 and #customEntries==0 then return end
 
  HookSourceTooltip(tooltip)
- tooltipRenderGeneration=tooltipRenderGeneration+1
- local generation=tooltipRenderGeneration
- pendingSourceTooltip=tooltip
-
- DeferTooltipRender(function()
-  if generation~=tooltipRenderGeneration or pendingSourceTooltip~=tooltip then return end
-  if not tooltip.IsShown or not tooltip:IsShown() then
-   pendingSourceTooltip=nil
-   return
-  end
-
-  local ok,err=pcall(RenderBiSTooltip,tooltip,builtInEntries,customEntries)
-  pendingSourceTooltip=nil
-  if not ok then
-   HideBiSTooltip()
-   if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r side tooltip:",err) end
-  end
- end)
+ local ok,err=pcall(RenderBiSTooltip,tooltip,builtInEntries,customEntries)
+ if not ok then
+  HideBiSTooltip()
+  if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r side tooltip:",err) end
+ end
 end
 
 local function HookTooltips()
