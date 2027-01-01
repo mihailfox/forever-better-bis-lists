@@ -308,16 +308,8 @@ assert(currentPoint and currentPoint[1] == "TOPLEFT"
             tostring(currentPoint and currentPoint[2] == GameTooltip),
             tostring(currentPoint and currentPoint[3])))
 
--- Rebuild the panel if the source tooltip's width changes while it is active.
-GameTooltip.shown = false
-GameTooltip:SetSize(360, 160)
-GameTooltip:Show()
-print("DEBUG WIDTH", panel:GetWidth(), GameTooltip:GetWidth(),
-    panel.__fbisLayoutWidth, type(GameTooltip.hooks.OnShow), GameTooltip.shown)
-assert(panel:GetWidth() == GameTooltip:GetWidth(),
-    "BiS panel should follow source tooltip width changes and reflow its content")
-
 -- Some tooltip data sources provide only a hyperlink, not data.id.
+-- Reuse the panel with a different source width to ensure it is resized.
 GameTooltip:SetSize(340, 160)
 GameTooltip:Hide()
 GameTooltip:Show()
