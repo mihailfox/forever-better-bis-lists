@@ -1,9 +1,10 @@
 # Unreleased
 
+- Fixed missing BiS tooltips on vendor and buyback items by hooking the merchant tooltip setters directly and resolving item IDs from vendor tooltip data. The panel appears directly beneath the main tooltip, matches its width, and reflows its content when that width changes.
+
 - Added a complete, copy-ready CurseForge project description covering the browser, contextual tooltips, custom lists, import/export, notifications, minimap controls, commands, and documented limitations.
-- Prevented the BiS side panel from covering equipped-item comparison tooltips: it moves to the clear side when possible and hides temporarily when neither side has room, then returns when comparisons close.
 - Added class names to every built-in BiS tooltip row, alongside specialization and equipment slot, so matches remain clear with multiple class/spec targets selected.
-- Moved BiS and custom-list matches into an independent side tooltip, leaving the native item tooltip and other addons' content untouched; added automatic side selection, stale-panel cleanup and source-tooltip lifecycle handling.
+- Kept BiS and custom-list details in an independent panel beneath the native item tooltip, leaving the native tooltip and other addons' content untouched; added stale-panel cleanup and source-tooltip lifecycle handling.
 - Simplified the custom-list equipment selector to canonical positions: Main Hand (including daggers), Off Hand, Two-Hand and Ranged, with separate Wand and class-specific relic options. Removed overlapping Weapon, One-Hand, Shield and dagger-specific choices.
 - Applied class/faction equipment-profile validation during item search and insertion, so unsupported class/weapon combinations are rejected.
 - Migrated legacy saved-list and import slot assignments to the canonical positions. Ambiguous generic Weapon entries become Unassigned instead of being assigned to an incorrect position; item IDs and notes are retained.

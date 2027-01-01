@@ -249,9 +249,20 @@ end
 
 local bisTooltip
 local activeSourceTooltip
+local activeItemID
 local PANEL_WIDTH=310
 local PANEL_PADDING=12
 local PANEL_INNER_WIDTH=PANEL_WIDTH-(PANEL_PADDING*2)
+
+local function SourceTooltipWidth(sourceTooltip)
+ if sourceTooltip and type(sourceTooltip.GetWidth)=="function" then
+  local ok,width=pcall(sourceTooltip.GetWidth,sourceTooltip)
+  if ok and Plain(width) and type(width)=="number" and width>0 then
+   return width
+  end
+ end
+ return PANEL_WIDTH
+end
 
 local function CreatePanelTexture(panel,layer,point1,relative,point2,x,y,width,height,r,g,b,a)
  local texture=panel:CreateTexture(nil,layer)
@@ -311,103 +322,16 @@ end
 
 local function HideBiSTooltip()
  activeSourceTooltip=nil
+ activeItemID=nil
  if bisTooltip then bisTooltip:Hide() end
 end
 
-local function ComparisonTooltipFrames(sourceTooltip)
- local frames,seen={},{}
- local function add(frame)
-  if frame and not seen[frame] then
-   seen[frame]=true
-   frames[#frames+1]=frame
-  end
- end
-
- -- The primary tooltip exposes its comparison frames on clients that use the
- -- legacy shopping-tooltip layout.
- if type(sourceTooltip.shoppingTooltips)=="table" then
-  for _,frame in pairs(sourceTooltip.shoppingTooltips) do add(frame) end
- end
-
- -- Keep explicit fallbacks for the main item tooltip and item-reference tooltip.
- for index=1,3 do
-  if sourceTooltip==GameTooltip then
-   add(_G["ShoppingTooltip"..index])
-  elseif sourceTooltip==ItemRefTooltip then
-   add(_G["ItemRefShoppingTooltip"..index])
-  end
- end
- return frames
-end
-
-local function VisibleComparisonTooltips(sourceTooltip)
- local visible={}
- for _,frame in ipairs(ComparisonTooltipFrames(sourceTooltip)) do
-  if frame.IsShown and frame:IsShown() then
-   visible[#visible+1]=frame
-  end
- end
- return visible
-end
-
-local function SideOverlapsComparison(left,right,comparisonFrames)
- for _,frame in ipairs(comparisonFrames) do
-  if not frame.GetLeft or not frame.GetRight then return true end
-  local frameLeft,frameRight=frame:GetLeft(),frame:GetRight()
-  -- A shown comparison frame without usable bounds is treated as occupying
-  -- both sides. Hiding our panel is safer than guessing and covering it.
-  if not frameLeft or not frameRight then return true end
-  if left<frameRight and right>frameLeft then return true end
- end
- return false
-end
-
 local function PositionBiSTooltip(sourceTooltip,tooltip)
- local screenWidth=UIParent:GetWidth()
- local sourceLeft=sourceTooltip:GetLeft()
- local sourceRight=sourceTooltip:GetRight()
- local panelWidth=tooltip:GetWidth() or PANEL_WIDTH
- local gap=8
- local rightSpace=sourceRight and (screenWidth-sourceRight) or 0
- local leftSpace=sourceLeft or 0
- local comparisonFrames=VisibleComparisonTooltips(sourceTooltip)
- local side
-
- if #comparisonFrames>0 then
-  -- Comparison tooltips occupy one side of the main tooltip. Prefer the
-  -- opposite side, but only when the full panel fits without intersecting
-  -- any visible comparison frame.
-  if not sourceLeft or not sourceRight then return false end
-  local rightLeft=sourceRight+gap
-  local rightEdge=rightLeft+panelWidth
-  local leftRight=sourceLeft-gap
-  local leftEdge=leftRight-panelWidth
-  local rightFits=rightEdge<=screenWidth
-     and not SideOverlapsComparison(rightLeft,rightEdge,comparisonFrames)
-  local leftFits=leftEdge>=0
-     and not SideOverlapsComparison(leftEdge,leftRight,comparisonFrames)
-
-  if rightFits and leftFits then
-   side=rightSpace>=leftSpace and "right" or "left"
-  elseif rightFits then
-   side="right"
-  elseif leftFits then
-   side="left"
-  else
-   return false
-  end
- else
-  -- Preserve the normal side-selection behavior when no item comparison
-  -- tooltips are visible.
-  side=(rightSpace>=panelWidth+gap or rightSpace>=leftSpace) and "right" or "left"
- end
-
+ -- Keep the BiS panel consistently beneath the primary item tooltip. Vendor
+ -- hovers create equipped-item comparison windows automatically, so a side
+ -- position can overlap those windows or cause the panel to disappear.
  tooltip:ClearAllPoints()
- if side=="right" then
-  tooltip:SetPoint("TOPLEFT",sourceTooltip,"TOPRIGHT",gap,0)
- else
-  tooltip:SetPoint("TOPRIGHT",sourceTooltip,"TOPLEFT",-gap,0)
- end
+ tooltip:SetPoint("TOPLEFT",sourceTooltip,"BOTTOMLEFT",0,-8)
  tooltip:SetFrameLevel(sourceTooltip:GetFrameLevel()+5)
  tooltip:SetClampedToScreen(true)
  return true
@@ -417,30 +341,8 @@ local function RefreshBiSTooltipPosition()
  if not activeSourceTooltip or not bisTooltip then return end
  if activeSourceTooltip.IsShown and not activeSourceTooltip:IsShown() then return end
 
- if PositionBiSTooltip(activeSourceTooltip,bisTooltip) then
-  bisTooltip:Show()
- else
-  -- Keep the source active so the panel can return as soon as the comparison
-  -- frames close or move away.
-  bisTooltip:Hide()
- end
-end
-
-local function HookComparisonTooltip(frame)
- if not frame or not frame.HookScript or frame.__fbisComparisonTooltipHooked then return end
- frame.__fbisComparisonTooltipHooked=true
- frame:HookScript("OnShow",function()
-  RefreshBiSTooltipPosition()
- end)
- frame:HookScript("OnHide",function()
-  RefreshBiSTooltipPosition()
- end)
-end
-
-local function HookComparisonTooltips(sourceTooltip)
- for _,frame in ipairs(ComparisonTooltipFrames(sourceTooltip)) do
-  HookComparisonTooltip(frame)
- end
+ PositionBiSTooltip(activeSourceTooltip,bisTooltip)
+ bisTooltip:Show()
 end
 
 local function ResetPanelContent(panel)
@@ -473,15 +375,16 @@ end
 local function AddPanelDivider(panel,y,color)
  local divider=panel:CreateTexture(nil,"ARTWORK")
  divider:SetPoint("TOPLEFT",panel,"TOPLEFT",PANEL_PADDING,-y)
- divider:SetSize(PANEL_INNER_WIDTH,1)
+ divider:SetSize(panel.__fbisInnerWidth or PANEL_INNER_WIDTH,1)
  divider:SetColorTexture(color[1],color[2],color[3],color[4] or 0.75)
  panel.__fbisDynamicTextures[#panel.__fbisDynamicTextures+1]=divider
  return y+9
 end
 
 local function AddPanelDoubleLine(panel,left,right,leftColor,rightColor,y)
- local leftWidth=190
- local rightWidth=PANEL_INNER_WIDTH-leftWidth-6
+ local innerWidth=panel.__fbisInnerWidth or PANEL_INNER_WIDTH
+ local leftWidth=math.floor((innerWidth-6)*0.68)
+ local rightWidth=innerWidth-leftWidth-6
  local leftHeight=AddPanelText(
   panel,left,"GameFontHighlightSmall",leftColor,
   PANEL_PADDING,y,leftWidth,"LEFT",14
@@ -498,7 +401,7 @@ local function AddPanelDetail(panel,label,value,y)
  return y+AddPanelText(
   panel,"  "..label..": "..TooltipText(value),
   "GameFontHighlightSmall",{0.66,0.70,0.76},
-  PANEL_PADDING+4,y,PANEL_INNER_WIDTH-8,"LEFT",14
+  PANEL_PADDING+4,y,(panel.__fbisInnerWidth or PANEL_INNER_WIDTH)-8,"LEFT",14
  )
 end
 
@@ -574,15 +477,20 @@ local function CollectTooltipMatches(itemID)
  return builtInEntries,customEntries
 end
 
-local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
+local function RenderBiSTooltip(sourceTooltip,itemID,builtInEntries,customEntries)
  local panel=CreateBiSTooltip()
  panel:Hide()
+
+ local panelWidth=SourceTooltipWidth(sourceTooltip)
+ panel:SetWidth(panelWidth)
+ panel.__fbisInnerWidth=math.max(1,panelWidth-(PANEL_PADDING*2))
+
  ResetPanelContent(panel)
 
  local y=PANEL_PADDING
 
  if #builtInEntries>0 then
-  y=y+AddPanelText(panel,"BEST IN SLOT","GameFontNormal",{1,0.82,0.42},PANEL_PADDING,y,PANEL_INNER_WIDTH,"LEFT",18)
+  y=y+AddPanelText(panel,"BEST IN SLOT","GameFontNormal",{1,0.82,0.42},PANEL_PADDING,y,panel.__fbisInnerWidth,"LEFT",18)
   y=AddPanelDivider(panel,y,{0.78,0.58,0.24,0.82})
   for _,match in ipairs(builtInEntries) do
    y=AddBiSEntry(panel,match.entry,match.rewardName,y)
@@ -591,7 +499,7 @@ local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
 
  if #customEntries>0 then
   if #builtInEntries>0 then y=AddPanelDivider(panel,y,{0.32,0.57,0.78,0.78}) end
-  y=y+AddPanelText(panel,"CUSTOM LISTS","GameFontNormal",{0.40,0.73,1},PANEL_PADDING,y,PANEL_INNER_WIDTH,"LEFT",18)
+  y=y+AddPanelText(panel,"CUSTOM LISTS","GameFontNormal",{0.40,0.73,1},PANEL_PADDING,y,panel.__fbisInnerWidth,"LEFT",18)
   y=AddPanelDivider(panel,y,{0.32,0.57,0.78,0.78})
   for _,membership in ipairs(customEntries) do
    y=AddCustomListEntry(panel,membership,y)
@@ -600,7 +508,7 @@ local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
 
  panel:SetHeight(y+PANEL_PADDING)
  activeSourceTooltip=sourceTooltip
- HookComparisonTooltips(sourceTooltip)
+ activeItemID=itemID
  RefreshBiSTooltipPosition()
 end
 
@@ -609,8 +517,7 @@ local function HookSourceTooltip(tooltip)
  tooltip.__fbisSideTooltipHooked=true
 
  -- Post-calls run before the source tooltip's final Show(). Reposition again
- -- from OnShow so the anchor calculation uses its final dimensions.
- HookComparisonTooltips(tooltip)
+ -- from OnShow so the panel remains directly beneath the final tooltip frame.
  tooltip:HookScript("OnShow",function(self)
   if activeSourceTooltip==self and bisTooltip then
    RefreshBiSTooltipPosition()
@@ -624,6 +531,38 @@ local function HookSourceTooltip(tooltip)
  end)
 end
 
+local function ItemIDFromLink(link)
+ if not Plain(link) or type(link)~="string" then return nil end
+ return tonumber(link:match("item:(%d+)"))
+end
+
+local function ResolveTooltipItemID(tooltip,data)
+ local itemID=data and data.id
+ if itemID~=nil and Plain(itemID) then
+  itemID=tonumber(itemID)
+  if itemID and itemID>0 then return itemID end
+ end
+
+ itemID=ItemIDFromLink(data and data.hyperlink)
+ if itemID then return itemID end
+
+ -- Some item tooltip sources expose their hyperlink but omit the numeric ID.
+ -- Check structured line links before falling back to the tooltip's item link.
+ if data and type(data.lines)=="table" then
+  for _,line in ipairs(data.lines) do
+   if type(line)=="table" then
+    itemID=ItemIDFromLink(line.hyperlink)
+    if itemID then return itemID end
+   end
+  end
+ end
+
+ if tooltip and type(tooltip.GetItem)=="function" then
+  local ok,_,link=pcall(tooltip.GetItem,tooltip)
+  if ok then return ItemIDFromLink(link) end
+ end
+end
+
 local function HandleItemTooltip(tooltip,data)
  if not IsSupportedItemTooltip(tooltip) then return end
 
@@ -633,7 +572,7 @@ local function HandleItemTooltip(tooltip,data)
   HideBiSTooltip()
  end
 
- local itemID=data and data.id
+ local itemID=ResolveTooltipItemID(tooltip,data)
  if not Plain(itemID) or type(itemID)~="number" or not ns.tooltipIndex then
   return
  end
@@ -642,14 +581,124 @@ local function HandleItemTooltip(tooltip,data)
  if #builtInEntries==0 and #customEntries==0 then return end
 
  HookSourceTooltip(tooltip)
- local ok,err=pcall(RenderBiSTooltip,tooltip,builtInEntries,customEntries)
+ local ok,err=pcall(RenderBiSTooltip,tooltip,itemID,builtInEntries,customEntries)
  if not ok then
   HideBiSTooltip()
   if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r side tooltip:",err) end
  end
 end
 
+local merchantTooltipSettersHooked={}
+
+local function MerchantTooltipData(slot,isBuyback)
+ local data
+ local tooltipInfo=C_TooltipInfo
+ if tooltipInfo then
+  local getter=isBuyback and tooltipInfo.GetBuybackItem or tooltipInfo.GetMerchantItem
+  if type(getter)=="function" then
+   local ok,result=pcall(getter,slot)
+   if ok and type(result)=="table" then data=result end
+  end
+ end
+
+ data=type(data)=="table" and data or {}
+ if not ResolveTooltipItemID(GameTooltip,data) then
+  local getLink=isBuyback and GetBuybackItemLink or GetMerchantItemLink
+  if type(getLink)=="function" then
+   local ok,link=pcall(getLink,slot)
+   if ok and type(link)=="string" then data.hyperlink=link end
+  end
+ end
+ return data
+end
+
+local function HookMerchantTooltipSetter(methodName,isBuyback)
+ if merchantTooltipSettersHooked[methodName] or not GameTooltip
+    or type(GameTooltip[methodName])~="function"
+    or type(hooksecurefunc)~="function" then
+  return
+ end
+
+ local ok=pcall(hooksecurefunc,GameTooltip,methodName,function(tooltip,slot)
+  if not IsSupportedItemTooltip(tooltip) or not Plain(slot)
+     or type(slot)~="number" then return end
+  local data=MerchantTooltipData(slot,isBuyback)
+  local handled,err=pcall(HandleItemTooltip,tooltip,data)
+  if not handled and ns.db and ns.db.debug then
+   print("|cffffd100BiS Lists|r merchant tooltip:",err)
+  end
+ end)
+ if ok then merchantTooltipSettersHooked[methodName]=true end
+end
+
+local function HookMerchantTooltipSetters()
+ -- The tooltip setter is the reliable integration point: vendor rows call
+ -- SetMerchantItem/SetBuybackItem directly, regardless of which row script
+ -- or merchant-frame template invokes it.
+ HookMerchantTooltipSetter("SetMerchantItem",false)
+ HookMerchantTooltipSetter("SetBuybackItem",true)
+end
+
+local function MerchantItemID(button)
+ if not button or type(button.GetID)~="function" then return nil end
+ local ok,index=pcall(button.GetID,button)
+ if not ok or not Plain(index) or type(index)~="number" then return nil end
+
+ local isBuyback=MerchantFrame and MerchantFrame.selectedTab
+     and MerchantFrame.selectedTab~=1
+ local getLink=isBuyback and GetBuybackItemLink or GetMerchantItemLink
+ if type(getLink)~="function" then return nil end
+
+ local linkOK,link=pcall(getLink,index)
+ if not linkOK then return nil end
+ return ItemIDFromLink(link)
+end
+
+local merchantTooltipHooked=false
+local function HookMerchantItemTooltip()
+ if merchantTooltipHooked or type(hooksecurefunc)~="function"
+    or type(MerchantItemButton_OnEnter)~="function" then
+  return
+ end
+
+ local ok=pcall(hooksecurefunc,"MerchantItemButton_OnEnter",function(button)
+  local itemID=MerchantItemID(button)
+  if not itemID or not ns.tooltipIndex then return end
+
+  -- The normal item post-call handles most merchant hovers. This direct
+  -- fallback covers vendor tooltips whose legacy SetMerchantItem path does
+  -- not dispatch an Item post-call (or provides incomplete tooltip data).
+  if activeSourceTooltip==GameTooltip and activeItemID==itemID then return end
+  local handled,err=pcall(HandleItemTooltip,GameTooltip,{id=itemID})
+  if not handled and ns.db and ns.db.debug then
+   print("|cffffd100BiS Lists|r merchant tooltip:",err)
+  end
+ end)
+ if ok then merchantTooltipHooked=true end
+end
+
+local merchantTooltipEventsHooked=false
+local function RegisterMerchantTooltipEvents()
+ if merchantTooltipEventsHooked then return end
+ merchantTooltipEventsHooked=true
+
+ -- Blizzard can load the merchant UI after PLAYER_LOGIN. Retry the secure
+ -- function hook when the merchant frame is actually opened.
+ local frame=CreateFrame("Frame")
+ frame:RegisterEvent("MERCHANT_SHOW")
+ frame:SetScript("OnEvent",function()
+  HookMerchantTooltipSetters()
+  HookMerchantItemTooltip()
+ end)
+end
+
 local function HookTooltips()
+ -- Hook the tooltip setters directly. The merchant frame calls these methods
+ -- for vendor and buyback rows, even when no Item post-call is dispatched.
+ HookMerchantTooltipSetters()
+ HookMerchantItemTooltip()
+ RegisterMerchantTooltipEvents()
+
  if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
     not Enum or not Enum.TooltipDataType or not Enum.TooltipDataType.Item then
   print("|cffffd100BiS Lists|r: item tooltip API unavailable; BiS side panel not registered.")
