@@ -234,13 +234,11 @@ local function TooltipText(value)
  return tostring(value or ""):gsub("|","||"):gsub("[\r\n]"," ")
 end
 
+-- Keep the source tooltip untouched. Only the two primary item tooltip frames
+-- are supported; comparison tooltips and addon-created tooltip frames are ignored.
 local SUPPORTED_ITEM_TOOLTIPS = {
  GameTooltip=true,
  ItemRefTooltip=true,
- ShoppingTooltip1=true,
- ShoppingTooltip2=true,
- ItemRefShoppingTooltip1=true,
- ItemRefShoppingTooltip2=true,
 }
 
 local function IsSupportedItemTooltip(tooltip)
@@ -249,17 +247,20 @@ local function IsSupportedItemTooltip(tooltip)
  return name and SUPPORTED_ITEM_TOOLTIPS[name] == true
 end
 
+local bisTooltip
+local activeSourceTooltip
+local pendingSourceTooltip
+local tooltipRenderGeneration=0
+
 local function HideTooltipDividers(tooltip)
- local pool=tooltip.__fbisTooltipDividers
+ local pool=tooltip and tooltip.__fbisTooltipDividers
  if pool then
   for _,divider in ipairs(pool) do divider:Hide() end
  end
- tooltip.__fbisTooltipDividerIndex=0
+ if tooltip then tooltip.__fbisTooltipDividerIndex=0 end
 end
 
--- Add a native blank line and overlay a reusable one-pixel divider on it.
--- The texture pool belongs to each tooltip, so compare/item-reference tooltips
--- never share decoration state with GameTooltip.
+-- Dividers are drawn only inside our private tooltip frame.
 local function AddTooltipDivider(tooltip,color)
  if type(GameTooltip_AddBlankLineToTooltip)=="function" then
   GameTooltip_AddBlankLineToTooltip(tooltip)
@@ -338,10 +339,7 @@ local function AddBiSEntry(tooltip,entry,rewardName)
 
  tooltip:AddDoubleLine(left,right,0.84,0.87,0.92,red,green,blue)
  OutlineTooltipLine(tooltip)
-
- if rewardName then
-  AddTooltipDetail(tooltip,"Turn-in reward",rewardName)
- end
+ AddTooltipDetail(tooltip,"Turn-in reward",rewardName)
  AddTooltipDetail(tooltip,"Note",entry.note)
 end
 
@@ -361,23 +359,16 @@ local function AddCustomListEntry(tooltip,membership)
  AddTooltipDetail(tooltip,"Note",membership.note)
 end
 
-local function AddLines(tooltip,data)
- if not IsSupportedItemTooltip(tooltip) then return end
- HideTooltipDividers(tooltip)
- if not ns.tooltipIndex or not data or not tooltip.AddLine then return end
-
- local id=data.id
- if not Plain(id) or type(id)~="number" then return end
-
+local function CollectTooltipMatches(itemID)
  local builtInEntries={}
- for _,entry in ipairs(ns.tooltipIndex[id] or {}) do
+ for _,entry in ipairs(ns.tooltipIndex[itemID] or {}) do
   if ShouldShowBiSEntry(entry) then
    builtInEntries[#builtInEntries+1]={entry=entry}
   end
  end
 
  -- Show the recommended reward when hovering a token or other turn-in item.
- for _,give in ipairs((ns.data.turnins and ns.data.turnins[id]) or {}) do
+ for _,give in ipairs((ns.data.turnins and ns.data.turnins[itemID]) or {}) do
   for _,entry in ipairs(ns.tooltipIndex[give] or {}) do
    if ShouldShowBiSEntry(entry) then
     builtInEntries[#builtInEntries+1]={
@@ -388,8 +379,68 @@ local function AddLines(tooltip,data)
   end
  end
 
- local customEntries=(ns.customTooltipIndex and ns.customTooltipIndex[id]) or {}
- if #builtInEntries==0 and #customEntries==0 then return end
+ local customEntries=(ns.customTooltipIndex and ns.customTooltipIndex[itemID]) or {}
+ return builtInEntries,customEntries
+end
+
+local function CreateBiSTooltip()
+ if bisTooltip then return bisTooltip end
+
+ local tooltip=CreateFrame(
+  "GameTooltip",
+  "ForeverBetterBiSListsSideTooltip",
+  UIParent,
+  "GameTooltipTemplate"
+ )
+ tooltip:SetOwner(UIParent,"ANCHOR_NONE")
+ tooltip:SetFrameStrata("TOOLTIP")
+ tooltip:SetClampedToScreen(true)
+ tooltip:SetMinimumWidth(250)
+ tooltip:EnableMouse(false)
+ tooltip:Hide()
+
+ bisTooltip=tooltip
+ return tooltip
+end
+
+local function HideBiSTooltip()
+ tooltipRenderGeneration=tooltipRenderGeneration+1
+ pendingSourceTooltip=nil
+ activeSourceTooltip=nil
+
+ if bisTooltip then
+  bisTooltip:Hide()
+  bisTooltip:ClearLines()
+  HideTooltipDividers(bisTooltip)
+ end
+end
+
+local function PositionBiSTooltip(sourceTooltip,tooltip)
+ tooltip:ClearAllPoints()
+
+ local screenWidth=UIParent:GetWidth()
+ local sourceLeft=sourceTooltip:GetLeft()
+ local sourceRight=sourceTooltip:GetRight()
+ local panelWidth=tooltip:GetWidth() or 250
+ local gap=8
+ local rightSpace=sourceRight and (screenWidth-sourceRight) or 0
+ local leftSpace=sourceLeft or 0
+
+ if rightSpace>=panelWidth+gap or rightSpace>=leftSpace then
+  tooltip:SetPoint("TOPLEFT",sourceTooltip,"TOPRIGHT",gap,0)
+ else
+  tooltip:SetPoint("TOPRIGHT",sourceTooltip,"TOPLEFT",-gap,0)
+ end
+
+ tooltip:SetFrameLevel(sourceTooltip:GetFrameLevel()+2)
+ tooltip:SetClampedToScreen(true)
+end
+
+local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
+ local tooltip=CreateBiSTooltip()
+ tooltip:Hide()
+ tooltip:ClearLines()
+ HideTooltipDividers(tooltip)
 
  if #builtInEntries>0 then
   AddTooltipDivider(tooltip,{0.78,0.58,0.24,0.82})
@@ -406,15 +457,82 @@ local function AddLines(tooltip,data)
    AddCustomListEntry(tooltip,membership)
   end
  end
+
+ activeSourceTooltip=sourceTooltip
+ tooltip:Show()
+ PositionBiSTooltip(sourceTooltip,tooltip)
+end
+
+local function HookSourceTooltip(tooltip)
+ if tooltip.__fbisSideTooltipHooked then return end
+ tooltip.__fbisSideTooltipHooked=true
+ tooltip:HookScript("OnHide",function(self)
+  if pendingSourceTooltip==self or activeSourceTooltip==self then
+   HideBiSTooltip()
+  end
+ end)
+end
+
+local function DeferTooltipRender(callback)
+ if C_Timer and C_Timer.After then
+  C_Timer.After(0,callback)
+ else
+  callback()
+ end
+end
+
+local function HandleItemTooltip(tooltip,data)
+ if not IsSupportedItemTooltip(tooltip) then return end
+
+ local itemID=data and data.id
+ if not Plain(itemID) or type(itemID)~="number" or not ns.tooltipIndex then
+  return
+ end
+
+ local builtInEntries,customEntries=CollectTooltipMatches(itemID)
+ if #builtInEntries==0 and #customEntries==0 then return end
+
+ HookSourceTooltip(tooltip)
+ tooltipRenderGeneration=tooltipRenderGeneration+1
+ local generation=tooltipRenderGeneration
+ pendingSourceTooltip=tooltip
+
+ DeferTooltipRender(function()
+  if generation~=tooltipRenderGeneration or pendingSourceTooltip~=tooltip then return end
+  if not tooltip.IsShown or not tooltip:IsShown() then
+   pendingSourceTooltip=nil
+   return
+  end
+
+  local ok,err=pcall(RenderBiSTooltip,tooltip,builtInEntries,customEntries)
+  pendingSourceTooltip=nil
+  if not ok then
+   HideBiSTooltip()
+   if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r side tooltip:",err) end
+  end
+ end)
 end
 
 local function HookTooltips()
- if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(tooltip,data)
-   local ok,err=pcall(AddLines,tooltip,data)
-   if not ok and ns.db and ns.db.debug then print("|cffffd100BiS Lists|r tooltip:",err) end
-  end)
+ if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
+    not TooltipDataProcessor.AddTooltipPreCall or not Enum or not Enum.TooltipDataType then
+  return
  end
+
+ -- Any rebuild of either primary tooltip first dismisses the previous side panel.
+ -- This also clears stale BiS content when the tooltip changes from an item to a
+ -- spell, unit or other data type.
+ TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes,function(tooltip)
+  if IsSupportedItemTooltip(tooltip) then HideBiSTooltip() end
+ end)
+
+ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(tooltip,data)
+  local ok,err=pcall(HandleItemTooltip,tooltip,data)
+  if not ok then
+   HideBiSTooltip()
+   if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r tooltip:",err) end
+  end
+ end)
 end
 
 -- Notification engine: observe Blizzard roll/quest APIs only. No native loot frame is
