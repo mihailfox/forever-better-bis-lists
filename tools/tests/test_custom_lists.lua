@@ -406,6 +406,8 @@ check(lists.ItemMatchesSlot(30001, "neck") == false,
     "head item must not match the Neck slot")
 check(lists.ItemMatchesSlot(30002, "rings") == true,
     "finger equipment should match Rings")
+check(lists.ItemMatchesSlot(30004, "off_hand") == true,
+    "generic one-hand weapons should also be accepted in the Off Hand slot")
 check(lists.ItemMatchesSlot(30003, "main_hand_dagger") == true
     and lists.ItemMatchesSlot(30003, "main_hand_no_dagger") == false,
     "daggers must only match the dagger-specific main-hand slot")

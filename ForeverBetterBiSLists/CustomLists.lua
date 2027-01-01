@@ -1016,6 +1016,9 @@ function M.ItemMatchesSlot(input, slot)
     local allowedInventory = containsValue(definition.inv, inventorySlot)
     if slotKey == "one_hand" and inventorySlot == 17 then
         allowedInventory = equipLoc == "INVTYPE_WEAPONOFFHAND"
+    elseif slotKey == "off_hand" and equipLoc == "INVTYPE_WEAPON" then
+        -- INVTYPE_WEAPON is usable in either hand even though the game reports 16.
+        allowedInventory = true
     end
     if not allowedInventory then
         return false, "item uses a different equipment slot"
