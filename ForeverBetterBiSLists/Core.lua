@@ -223,62 +223,456 @@ local function TooltipColor()
  if not hex:match("^%x%x%x%x%x%x$") then hex="ff3333" end
  return hex
 end
-local function AddEntry(tooltip,e,name)
- local tail=name or e.rank
- if not name and e.note and e.note~="" then tail=tail..", "..e.note end
- local text
- if e.pos and (e.pos<=3 or e.rank:lower():find("bis",1,true)) then
-  text=("BiS %d  %s %s  %s"):format(e.pos,e.spec.name,e.slot.label,tail)
- elseif ns.db and ns.db.tooltipAll then
-  text=("BiS %s  %s %s  %s"):format(tostring(e.pos or ""),e.spec.name,e.slot.label,tail)
+
+local function HexColor(hex)
+ return tonumber(hex:sub(1,2),16)/255,
+  tonumber(hex:sub(3,4),16)/255,
+  tonumber(hex:sub(5,6),16)/255
+end
+
+local function TooltipText(value)
+ return tostring(value or ""):gsub("|","||"):gsub("[\r\n]"," ")
+end
+
+-- Keep the source tooltip untouched. Only the two primary item tooltip frames
+-- are supported; comparison tooltips and addon-created tooltip frames are ignored.
+local SUPPORTED_ITEM_TOOLTIPS = {
+ GameTooltip=true,
+ ItemRefTooltip=true,
+}
+
+local function IsSupportedItemTooltip(tooltip)
+ if not tooltip or not tooltip.GetName then return false end
+ local name=tooltip:GetName()
+ return name and SUPPORTED_ITEM_TOOLTIPS[name] == true
+end
+
+local bisTooltip
+local activeSourceTooltip
+local PANEL_WIDTH=310
+local PANEL_PADDING=12
+local PANEL_INNER_WIDTH=PANEL_WIDTH-(PANEL_PADDING*2)
+
+local function CreatePanelTexture(panel,layer,point1,relative,point2,x,y,width,height,r,g,b,a)
+ local texture=panel:CreateTexture(nil,layer)
+ texture:SetPoint(point1,relative,point2,x,y)
+ texture:SetSize(width,height)
+ texture:SetColorTexture(r,g,b,a)
+ return texture
+end
+
+local function CreateBiSTooltip()
+ if bisTooltip then return bisTooltip end
+
+ -- Use a plain frame rather than another GameTooltip. This panel has no tooltip
+ -- owner, tooltip data handler or interaction with other tooltip addons.
+ -- The panel is anonymous to avoid global frame-name collisions with earlier builds.
+ local panel=CreateFrame("Frame",nil,UIParent)
+ panel:SetFrameStrata("TOOLTIP")
+ panel:SetClampedToScreen(true)
+ panel:EnableMouse(false)
+ panel:SetSize(PANEL_WIDTH,80)
+
+ local background=panel:CreateTexture(nil,"BACKGROUND")
+ background:SetAllPoints(panel)
+ background:SetColorTexture(0.035,0.027,0.016,0.98)
+
+ local borderColor={0.48,0.36,0.19,0.95}
+ local top=panel:CreateTexture(nil,"BORDER")
+ top:SetPoint("TOPLEFT",panel,"TOPLEFT",0,0)
+ top:SetPoint("TOPRIGHT",panel,"TOPRIGHT",0,0)
+ top:SetHeight(1)
+ top:SetColorTexture(borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+
+ local bottom=panel:CreateTexture(nil,"BORDER")
+ bottom:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",0,0)
+ bottom:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",0,0)
+ bottom:SetHeight(1)
+ bottom:SetColorTexture(borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+
+ local left=panel:CreateTexture(nil,"BORDER")
+ left:SetPoint("TOPLEFT",panel,"TOPLEFT",0,0)
+ left:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",0,0)
+ left:SetWidth(1)
+ left:SetColorTexture(borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+
+ local right=panel:CreateTexture(nil,"BORDER")
+ right:SetPoint("TOPRIGHT",panel,"TOPRIGHT",0,0)
+ right:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",0,0)
+ right:SetWidth(1)
+ right:SetColorTexture(borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+
+ panel.__fbisContent={}
+ panel.__fbisDynamicTextures={}
+ panel:Hide()
+ bisTooltip=panel
+ return panel
+end
+
+local function HideBiSTooltip()
+ activeSourceTooltip=nil
+ if bisTooltip then bisTooltip:Hide() end
+end
+
+local function ComparisonTooltipFrames(sourceTooltip)
+ local frames,seen={},{}
+ local function add(frame)
+  if frame and not seen[frame] then
+   seen[frame]=true
+   frames[#frames+1]=frame
+  end
  end
- if text then
-  local color=TooltipColor()
-  tooltip:AddLine(("|cff%s%s|r"):format(color,text))
-  local line=tooltip.GetLine and tooltip:GetLine(tooltip:NumLines())
-  if not line and tooltip.GetName then
-   local tooltipName=tooltip:GetName()
-   line=tooltipName and _G[tooltipName.."TextLeft"..tooltip:NumLines()] or nil
+
+ -- The primary tooltip exposes its comparison frames on clients that use the
+ -- legacy shopping-tooltip layout.
+ if type(sourceTooltip.shoppingTooltips)=="table" then
+  for _,frame in pairs(sourceTooltip.shoppingTooltips) do add(frame) end
+ end
+
+ -- Keep explicit fallbacks for the main item tooltip and item-reference tooltip.
+ for index=1,3 do
+  if sourceTooltip==GameTooltip then
+   add(_G["ShoppingTooltip"..index])
+  elseif sourceTooltip==ItemRefTooltip then
+   add(_G["ItemRefShoppingTooltip"..index])
   end
-  if line and line.SetFont then
-   local face,size=line:GetFont()
-   if face then line:SetFont(face,size,"OUTLINE") end
+ end
+ return frames
+end
+
+local function VisibleComparisonTooltips(sourceTooltip)
+ local visible={}
+ for _,frame in ipairs(ComparisonTooltipFrames(sourceTooltip)) do
+  if frame.IsShown and frame:IsShown() then
+   visible[#visible+1]=frame
   end
+ end
+ return visible
+end
+
+local function SideOverlapsComparison(left,right,comparisonFrames)
+ for _,frame in ipairs(comparisonFrames) do
+  if not frame.GetLeft or not frame.GetRight then return true end
+  local frameLeft,frameRight=frame:GetLeft(),frame:GetRight()
+  -- A shown comparison frame without usable bounds is treated as occupying
+  -- both sides. Hiding our panel is safer than guessing and covering it.
+  if not frameLeft or not frameRight then return true end
+  if left<frameRight and right>frameLeft then return true end
+ end
+ return false
+end
+
+local function PositionBiSTooltip(sourceTooltip,tooltip)
+ local screenWidth=UIParent:GetWidth()
+ local sourceLeft=sourceTooltip:GetLeft()
+ local sourceRight=sourceTooltip:GetRight()
+ local panelWidth=tooltip:GetWidth() or PANEL_WIDTH
+ local gap=8
+ local rightSpace=sourceRight and (screenWidth-sourceRight) or 0
+ local leftSpace=sourceLeft or 0
+ local comparisonFrames=VisibleComparisonTooltips(sourceTooltip)
+ local side
+
+ if #comparisonFrames>0 then
+  -- Comparison tooltips occupy one side of the main tooltip. Prefer the
+  -- opposite side, but only when the full panel fits without intersecting
+  -- any visible comparison frame.
+  if not sourceLeft or not sourceRight then return false end
+  local rightLeft=sourceRight+gap
+  local rightEdge=rightLeft+panelWidth
+  local leftRight=sourceLeft-gap
+  local leftEdge=leftRight-panelWidth
+  local rightFits=rightEdge<=screenWidth
+     and not SideOverlapsComparison(rightLeft,rightEdge,comparisonFrames)
+  local leftFits=leftEdge>=0
+     and not SideOverlapsComparison(leftEdge,leftRight,comparisonFrames)
+
+  if rightFits and leftFits then
+   side=rightSpace>=leftSpace and "right" or "left"
+  elseif rightFits then
+   side="right"
+  elseif leftFits then
+   side="left"
+  else
+   return false
+  end
+ else
+  -- Preserve the normal side-selection behavior when no item comparison
+  -- tooltips are visible.
+  side=(rightSpace>=panelWidth+gap or rightSpace>=leftSpace) and "right" or "left"
+ end
+
+ tooltip:ClearAllPoints()
+ if side=="right" then
+  tooltip:SetPoint("TOPLEFT",sourceTooltip,"TOPRIGHT",gap,0)
+ else
+  tooltip:SetPoint("TOPRIGHT",sourceTooltip,"TOPLEFT",-gap,0)
+ end
+ tooltip:SetFrameLevel(sourceTooltip:GetFrameLevel()+5)
+ tooltip:SetClampedToScreen(true)
+ return true
+end
+
+local function RefreshBiSTooltipPosition()
+ if not activeSourceTooltip or not bisTooltip then return end
+ if activeSourceTooltip.IsShown and not activeSourceTooltip:IsShown() then return end
+
+ if PositionBiSTooltip(activeSourceTooltip,bisTooltip) then
+  bisTooltip:Show()
+ else
+  -- Keep the source active so the panel can return as soon as the comparison
+  -- frames close or move away.
+  bisTooltip:Hide()
  end
 end
-local function AddLines(tooltip,data)
- if not ns.tooltipIndex or not data or not tooltip or not tooltip.AddLine then return end
- local id=data.id
- if not Plain(id) or type(id)~="number" then return end
- for _,e in ipairs(ns.tooltipIndex[id] or {}) do AddEntry(tooltip,e) end
- for _,give in ipairs(ns.data.turnins[id] or {}) do
-  for _,e in ipairs(ns.tooltipIndex[give] or {}) do
-   local copy={id=e.id,pos=e.pos,rank=e.rank,note=e.note,spec=e.spec,slot=e.slot}
-   AddEntry(tooltip,copy,ns.data.items[give] and ns.data.items[give].n)
-  end
- end
- for _,membership in ipairs((ns.customTooltipIndex and ns.customTooltipIndex[id]) or {}) do
-  local listName=tostring(membership.name or "Custom list"):gsub("|","||")
-  local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
-  if membership.faction and membership.faction~="" then className=className.." / "..membership.faction end
-  local slotLabel=ns.CustomLists and ns.CustomLists.GetSlotLabel(membership.slot) or "Unassigned"
-  local line=("|cff66bbffCustom List|r: %s (%s) - %s"):format(listName,className,slotLabel)
-  if membership.resultName then
-   line=line.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
-  end
-  if membership.note and membership.note~="" then
-   line=line.." - "..tostring(membership.note):gsub("|","||")
-  end
-  tooltip:AddLine(line)
+
+local function HookComparisonTooltip(frame)
+ if not frame or not frame.HookScript or frame.__fbisComparisonTooltipHooked then return end
+ frame.__fbisComparisonTooltipHooked=true
+ frame:HookScript("OnShow",function()
+  RefreshBiSTooltipPosition()
+ end)
+ frame:HookScript("OnHide",function()
+  RefreshBiSTooltipPosition()
+ end)
+end
+
+local function HookComparisonTooltips(sourceTooltip)
+ for _,frame in ipairs(ComparisonTooltipFrames(sourceTooltip)) do
+  HookComparisonTooltip(frame)
  end
 end
+
+local function ResetPanelContent(panel)
+ for _,region in ipairs(panel.__fbisContent) do
+  region:Hide()
+ end
+ for _,texture in ipairs(panel.__fbisDynamicTextures) do
+  texture:Hide()
+ end
+ panel.__fbisContent={}
+ panel.__fbisDynamicTextures={}
+end
+
+local function AddPanelText(panel,text,fontObject,color,x,y,width,align,minHeight)
+ local fontString=panel:CreateFontString(nil,"ARTWORK",fontObject)
+ fontString:SetPoint("TOPLEFT",panel,"TOPLEFT",x,-y)
+ fontString:SetWidth(width)
+ fontString:SetJustifyH(align or "LEFT")
+ fontString:SetJustifyV("TOP")
+ fontString:SetWordWrap(true)
+ fontString:SetText(text)
+ if color then fontString:SetTextColor(color[1],color[2],color[3]) end
+
+ local height=fontString:GetStringHeight()
+ if not height or height<1 then height=minHeight or 14 end
+ panel.__fbisContent[#panel.__fbisContent+1]=fontString
+ return math.max(height,minHeight or 14)+4
+end
+
+local function AddPanelDivider(panel,y,color)
+ local divider=panel:CreateTexture(nil,"ARTWORK")
+ divider:SetPoint("TOPLEFT",panel,"TOPLEFT",PANEL_PADDING,-y)
+ divider:SetSize(PANEL_INNER_WIDTH,1)
+ divider:SetColorTexture(color[1],color[2],color[3],color[4] or 0.75)
+ panel.__fbisDynamicTextures[#panel.__fbisDynamicTextures+1]=divider
+ return y+9
+end
+
+local function AddPanelDoubleLine(panel,left,right,leftColor,rightColor,y)
+ local leftWidth=190
+ local rightWidth=PANEL_INNER_WIDTH-leftWidth-6
+ local leftHeight=AddPanelText(
+  panel,left,"GameFontHighlightSmall",leftColor,
+  PANEL_PADDING,y,leftWidth,"LEFT",14
+ )
+ local rightHeight=AddPanelText(
+  panel,right,"GameFontHighlightSmall",rightColor,
+  PANEL_PADDING+leftWidth+6,y,rightWidth,"RIGHT",14
+ )
+ return y+math.max(leftHeight,rightHeight)
+end
+
+local function AddPanelDetail(panel,label,value,y)
+ if value==nil or value=="" then return y end
+ return y+AddPanelText(
+  panel,"  "..label..": "..TooltipText(value),
+  "GameFontHighlightSmall",{0.66,0.70,0.76},
+  PANEL_PADDING+4,y,PANEL_INNER_WIDTH-8,"LEFT",14
+ )
+end
+
+local function ShouldShowBiSEntry(entry)
+ local rank=type(entry.rank)=="string" and entry.rank:lower() or ""
+ if type(entry.pos)=="number" and
+    (entry.pos<=3 or rank:find("bis",1,true)) then
+  return true
+ end
+ return ns.db and ns.db.tooltipAll == true
+end
+
+local function AddBiSEntry(panel,entry,rewardName,y)
+ local classKey=entry.spec and entry.spec.class
+ local className=ns.CLASS_NAMES[classKey] or classKey or "Unknown class"
+ local specName=entry.spec and entry.spec.name or "Unknown specialization"
+ local slotName=entry.slot and entry.slot.label or "Unassigned slot"
+ local rank=TooltipText(entry.rank or "Recommended")
+ local position=type(entry.pos)=="number" and ("#"..entry.pos.."  ") or ""
+ -- Include the class on every row so items shared by selected classes/specs
+ -- remain attributable when several notification targets are enabled.
+ local left=TooltipText(className).."  ·  "..TooltipText(specName).."  ·  "..TooltipText(slotName)
+ local red,green,blue=HexColor(TooltipColor())
+
+ y=AddPanelDoubleLine(
+  panel,left,position..rank,
+  {0.84,0.87,0.92},{red,green,blue},y
+ )
+ y=AddPanelDetail(panel,"Turn-in reward",rewardName,y)
+ y=AddPanelDetail(panel,"Note",entry.note,y)
+ return y
+end
+
+local function AddCustomListEntry(panel,membership,y)
+ local listName=TooltipText(membership.name or "Custom list")
+ local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
+ if membership.faction and membership.faction~="" then
+  className=className.." / "..membership.faction
+ end
+ local slotLabel=ns.CustomLists and ns.CustomLists.GetSlotLabel(membership.slot) or "Unassigned"
+
+ y=AddPanelDoubleLine(
+  panel,listName,TooltipText(slotLabel),
+  {0.40,0.73,1},{0.84,0.87,0.92},y
+ )
+ y=AddPanelDetail(panel,"Target",className,y)
+ y=AddPanelDetail(panel,"Turn-in reward",membership.resultName,y)
+ y=AddPanelDetail(panel,"Note",membership.note,y)
+ return y
+end
+
+local function CollectTooltipMatches(itemID)
+ local builtInEntries={}
+ for _,entry in ipairs(ns.tooltipIndex[itemID] or {}) do
+  if ShouldShowBiSEntry(entry) then
+   builtInEntries[#builtInEntries+1]={entry=entry}
+  end
+ end
+
+ -- Show the recommended reward when hovering a token or other turn-in item.
+ for _,give in ipairs((ns.data.turnins and ns.data.turnins[itemID]) or {}) do
+  for _,entry in ipairs(ns.tooltipIndex[give] or {}) do
+   if ShouldShowBiSEntry(entry) then
+    builtInEntries[#builtInEntries+1]={
+     entry=entry,
+     rewardName=ns.data.items[give] and ns.data.items[give].n,
+    }
+   end
+  end
+ end
+
+ local customEntries=(ns.customTooltipIndex and ns.customTooltipIndex[itemID]) or {}
+ return builtInEntries,customEntries
+end
+
+local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
+ local panel=CreateBiSTooltip()
+ panel:Hide()
+ ResetPanelContent(panel)
+
+ local y=PANEL_PADDING
+
+ if #builtInEntries>0 then
+  y=y+AddPanelText(panel,"BEST IN SLOT","GameFontNormal",{1,0.82,0.42},PANEL_PADDING,y,PANEL_INNER_WIDTH,"LEFT",18)
+  y=AddPanelDivider(panel,y,{0.78,0.58,0.24,0.82})
+  for _,match in ipairs(builtInEntries) do
+   y=AddBiSEntry(panel,match.entry,match.rewardName,y)
+  end
+ end
+
+ if #customEntries>0 then
+  if #builtInEntries>0 then y=AddPanelDivider(panel,y,{0.32,0.57,0.78,0.78}) end
+  y=y+AddPanelText(panel,"CUSTOM LISTS","GameFontNormal",{0.40,0.73,1},PANEL_PADDING,y,PANEL_INNER_WIDTH,"LEFT",18)
+  y=AddPanelDivider(panel,y,{0.32,0.57,0.78,0.78})
+  for _,membership in ipairs(customEntries) do
+   y=AddCustomListEntry(panel,membership,y)
+  end
+ end
+
+ panel:SetHeight(y+PANEL_PADDING)
+ activeSourceTooltip=sourceTooltip
+ HookComparisonTooltips(sourceTooltip)
+ RefreshBiSTooltipPosition()
+end
+
+local function HookSourceTooltip(tooltip)
+ if tooltip.__fbisSideTooltipHooked then return end
+ tooltip.__fbisSideTooltipHooked=true
+
+ -- Post-calls run before the source tooltip's final Show(). Reposition again
+ -- from OnShow so the anchor calculation uses its final dimensions.
+ HookComparisonTooltips(tooltip)
+ tooltip:HookScript("OnShow",function(self)
+  if activeSourceTooltip==self and bisTooltip then
+   RefreshBiSTooltipPosition()
+  end
+ end)
+
+ tooltip:HookScript("OnHide",function(self)
+  if activeSourceTooltip==self then
+   HideBiSTooltip()
+  end
+ end)
+end
+
+local function HandleItemTooltip(tooltip,data)
+ if not IsSupportedItemTooltip(tooltip) then return end
+
+ -- A tooltip can be rebuilt for another item without an OnHide transition.
+ -- Clear the previous panel before evaluating the new item, including non-matches.
+ if activeSourceTooltip==tooltip then
+  HideBiSTooltip()
+ end
+
+ local itemID=data and data.id
+ if not Plain(itemID) or type(itemID)~="number" or not ns.tooltipIndex then
+  return
+ end
+
+ local builtInEntries,customEntries=CollectTooltipMatches(itemID)
+ if #builtInEntries==0 and #customEntries==0 then return end
+
+ HookSourceTooltip(tooltip)
+ local ok,err=pcall(RenderBiSTooltip,tooltip,builtInEntries,customEntries)
+ if not ok then
+  HideBiSTooltip()
+  if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r side tooltip:",err) end
+ end
+end
+
 local function HookTooltips()
- if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(tooltip,data)
-   local ok,err=pcall(AddLines,tooltip,data)
-   if not ok and ns.db and ns.db.debug then print("|cffffd100BiS Lists|r tooltip:",err) end
+ if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
+    not Enum or not Enum.TooltipDataType or not Enum.TooltipDataType.Item then
+  print("|cffffd100BiS Lists|r: item tooltip API unavailable; BiS side panel not registered.")
+  return
+ end
+
+ -- Pre-calls are optional. The item post-call is sufficient to display the panel;
+ -- source-tooltip OnHide handles cleanup on clients without pre-call support.
+ if TooltipDataProcessor.AddTooltipPreCall and TooltipDataProcessor.AllTypes then
+  TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes,function(tooltip)
+   if IsSupportedItemTooltip(tooltip) then HideBiSTooltip() end
   end)
  end
+
+ -- TooltipDataProcessor consumes tooltipType for callback dispatch;
+ -- registered addon callbacks receive (tooltipFrame, tooltipData).
+ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(tooltip,data)
+  local ok,err=pcall(HandleItemTooltip,tooltip,data)
+  if not ok then
+   HideBiSTooltip()
+   print("|cffffd100BiS Lists|r tooltip render error:",err)
+  end
+ end)
 end
 
 -- Notification engine: observe Blizzard roll/quest APIs only. No native loot frame is

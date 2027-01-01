@@ -36,11 +36,15 @@ An in-game gear reference for **World of Warcraft: Forever**, built around the r
 
 ## Item tooltips
 
-BiS recommendations are added directly to item tooltips, with the item's position, specialization, equipment slot and guide rating. By default, the tooltip highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
+BiS recommendations appear in a **separate tooltip panel** beside the native item tooltip. The native tooltip is left untouched, so its layout and any information added by other addons remain independent. The panel contains separate **BEST IN SLOT** and **CUSTOM LISTS** sections, with thin dividers between them.
 
-Choose a highlight color from **Red, Coral, Gold, Green, Blue or White**. Red is the default.
+Each BiS row identifies the **class, specialization/build and equipment slot** on the left, with its position and guide rating on the right. Class names are shown on every row, keeping matches unambiguous when multiple classes or specs are selected as notification targets. By default, the panel highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
 
-Turn-in items and tokens are also matched to the BiS items they produce, so the tooltip can show the recommended reward rather than leaving the source item unmarked.
+Custom-list rows show the list name and equipment position, with the class/faction target and any note or turn-in reward beneath it. BiS rows use the selected highlight color; custom-list matches retain their blue accent.
+
+The panel appears beside the main item tooltip or item-reference tooltip and closes with its source tooltip. During equipped-item comparisons, it avoids visible comparison tooltips by moving to the opposite side when space permits; it temporarily hides when neither side is clear, then returns when the comparison closes.
+
+Turn-in items and tokens are also matched to the BiS items they produce, so the panel identifies the recommended reward rather than leaving the source item unmarked.
 
 ## Custom item lists
 
