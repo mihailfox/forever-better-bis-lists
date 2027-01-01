@@ -312,7 +312,7 @@ local function BuildNotificationCard(parent, top)
     local card = CreateCard(
         parent,
         "ITEM NOTIFICATIONS",
-        "Choose when BiS alerts are triggered and how they are presented.",
+        "Choose when BiS and custom-list alerts are triggered and how they are presented.",
         top,
         282
     )
@@ -471,7 +471,7 @@ local function BuildTargetCard(parent, top)
     local card = CreateCard(
         parent,
         "NOTIFICATION TARGETS",
-        "Choose which class specializations should trigger item alerts.",
+        "Choose BiS class/spec targets. Custom list targets are configured independently below.",
         top,
         148
     )
@@ -645,6 +645,99 @@ local function BuildTargetCard(parent, top)
     return card
 end
 
+local function BuildCustomListTargetCard(parent, top)
+    local card = CreateCard(
+        parent,
+        "CUSTOM LIST TARGETS",
+        "When Notifications are enabled, selected lists trigger loot/reward alerts. Selected lists also add membership lines to item tooltips. BiS class/spec filters remain independent.",
+        top,
+        258
+    )
+
+    local scroll = CreateFrame("ScrollFrame", nil, card, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -62)
+    scroll:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -30, 40)
+    scroll:EnableMouseWheel(true)
+
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(540, 1)
+    scroll:SetScrollChild(content)
+    scroll:SetScript("OnSizeChanged", function(self)
+        content:SetWidth(math.max(200, self:GetWidth() - 8))
+    end)
+
+    local empty = Label(
+        content,
+        "No custom lists exist yet. Create a list in the Custom List Manager to configure notification targets.",
+        "GameFontHighlightSmall"
+    )
+    empty:SetPoint("TOPLEFT", content, "TOPLEFT", 8, -8)
+    empty:SetPoint("TOPRIGHT", content, "TOPRIGHT", -8, -8)
+    empty:SetJustifyH("LEFT")
+    empty:SetWordWrap(true)
+
+    local checkboxes = {}
+    local function RefreshTargets()
+        local lists = ns.CustomLists and ns.CustomLists.GetAll() or {}
+        local rowCount = math.ceil(#lists / 2)
+        content:SetHeight(#lists == 0 and 58 or math.max(30, rowCount * 30 + 4))
+        empty:SetShown(#lists == 0)
+
+        for index, list in ipairs(lists) do
+            local checkbox = checkboxes[index]
+            if not checkbox then
+                checkbox = Check(content, "", false, function() end)
+                checkbox.Text:SetFontObject("GameFontHighlightSmall")
+                checkboxes[index] = checkbox
+            end
+
+            local listID = list.id
+            local className = ns.CLASS_NAMES[list.class] or list.class
+            if list.faction and list.faction ~= "" then
+                className = className .. " / " .. list.faction
+            end
+            local label = ("%s  |cff85858d%s · %d items|r"):format(
+                list.name, className, #list.items
+            )
+            checkbox.Text:SetText(label)
+            checkbox.Text:SetWidth(245)
+            checkbox:ClearAllPoints()
+            checkbox:SetPoint(
+                "TOPLEFT",
+                content,
+                "TOPLEFT",
+                4 + ((index - 1) % 2) * 270,
+                -2 - math.floor((index - 1) / 2) * 30
+            )
+            checkbox:SetChecked(ns.CustomLists.IsNotificationEnabled(listID))
+            checkbox:SetScript("OnClick", function(self)
+                local ok, err = ns.CustomLists.SetNotificationEnabled(listID, self:GetChecked() == true)
+                if not ok then
+                    print("|cffffd100BiS Lists|r custom-list target:", err or "update failed")
+                    self:SetChecked(not self:GetChecked())
+                end
+            end)
+            checkbox:Show()
+        end
+
+        for index = #lists + 1, #checkboxes do
+            checkboxes[index]:Hide()
+        end
+    end
+
+    ns.RefreshCustomListTargetOptions = RefreshTargets
+
+    local open = Button(card, "Open Custom List Manager", 180, function()
+        if ns.ToggleCustomLists then
+            ns.ToggleCustomLists(true)
+        end
+    end)
+    open:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 18, 8)
+
+    RefreshTargets()
+    return card
+end
+
 function ns.PlayAlertSound(force)
     local alerts = ns.db and ns.db.alerts
     if not alerts or (not alerts.audio and not force) then
@@ -705,14 +798,15 @@ function ns.UpdateAlertFrameTimer()
     end
 end
 
-function ns.ShowItemAlert(id, name, matches, sourceType, force)
+function ns.ShowItemAlert(id, name, matches, sourceType, force, itemMetadata)
     local alerts = ns.db and ns.db.alerts
     if not alerts or (not alerts.visual and not force) then
         return
     end
 
     local item = ns.data and ns.data.items and ns.data.items[id]
-    local qualityHex = ns.QUALITY and ns.QUALITY[item and item.q or 1] or "ffffff"
+    local itemQuality = (item and item.q) or (itemMetadata and itemMetadata.quality) or 1
+    local qualityHex = ns.QUALITY and ns.QUALITY[itemQuality] or "ffffff"
     local qualityR = tonumber(qualityHex:sub(1, 2), 16) / 255
     local qualityG = tonumber(qualityHex:sub(3, 4), 16) / 255
     local qualityB = tonumber(qualityHex:sub(5, 6), 16) / 255
@@ -757,7 +851,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
         header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
         header:SetHeight(34)
 
-        frame.title = Label(frame, "BEST-IN-SLOT ALERT", "GameFontNormal")
+        frame.title = Label(frame, "ITEM MATCH ALERT", "GameFontNormal")
         frame.title:SetPoint("LEFT", header, "LEFT", 16, 0)
         frame.title:SetTextColor(1, 0.82, 0.35)
 
@@ -847,7 +941,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
         frame.item:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -50)
         frame.item:SetJustifyH("LEFT")
 
-        frame.itemHint = Label(frame, "A matching item is available for your selected BiS targets.", "GameFontHighlightSmall")
+        frame.itemHint = Label(frame, "This item matches one or more selected BiS targets or custom lists.", "GameFontHighlightSmall")
         frame.itemHint:SetPoint("TOPLEFT", frame.item, "BOTTOMLEFT", 0, -5)
         frame.itemHint:SetPoint("TOPRIGHT", frame.item, "BOTTOMRIGHT", 0, -5)
         frame.itemHint:SetTextColor(0.62, 0.68, 0.76)
@@ -859,7 +953,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
         divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -109)
         divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -18, -109)
 
-        frame.matchesTitle = Label(frame, "MATCHED SPECIALIZATIONS & SLOTS", "GameFontNormalSmall")
+        frame.matchesTitle = Label(frame, "MATCHED TARGETS & CUSTOM LISTS", "GameFontNormalSmall")
         frame.matchesTitle:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -120)
         frame.matchesTitle:SetTextColor(0.88, 0.68, 0.32)
 
@@ -876,7 +970,9 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
     local frame = ns.alertFrame
     local sourceIsQuest = sourceType == "quest"
     local sourceText = sourceIsQuest and "QUEST REWARD" or "GROUP LOOT"
-    local itemTexture = item and item.i and ("Interface\\Icons\\" .. item.i) or "Interface\\Icons\\INV_Misc_QuestionMark"
+    local itemTexture = item and item.i and ("Interface\\Icons\\" .. item.i)
+        or (itemMetadata and itemMetadata.icon)
+        or "Interface\\Icons\\INV_Misc_QuestionMark"
 
     frame.source:SetText(sourceText)
     if sourceIsQuest then
@@ -887,7 +983,7 @@ function ns.ShowItemAlert(id, name, matches, sourceType, force)
 
     frame.icon:SetTexture(itemTexture)
     frame.iconBorder:SetColorTexture(qualityR, qualityG, qualityB, 1)
-    frame.item:SetText(name or (item and item.n) or ("Item " .. tostring(id)))
+    frame.item:SetText(name or (item and item.n) or (itemMetadata and itemMetadata.name) or ("Item " .. tostring(id)))
     frame.item:SetTextColor(qualityR, qualityG, qualityB)
     frame.matches:SetText(table.concat(visibleMatches, "\n"))
 
@@ -919,7 +1015,7 @@ local function CreatePanel()
     y = y + CreateHeader(
         content,
         "Forever Better BiS Lists",
-        "Configure tooltip highlights, item notifications and the class specializations monitored for BiS upgrades."
+        "Configure BiS and custom-list tooltip highlights, item notifications and independent alert targets."
     )
 
     local card = BuildColorCard(content, y)
@@ -935,6 +1031,9 @@ local function CreatePanel()
     y = y + card:GetHeight() + 14
 
     card = BuildTargetCard(content, y)
+    y = y + card:GetHeight() + 14
+
+    card = BuildCustomListTargetCard(content, y)
     y = y + card:GetHeight() + 22
 
     content:SetHeight(y)

@@ -82,6 +82,18 @@ class SlotParsingTests(unittest.TestCase):
         self.assertEqual(build_data.slot_of("Idol", "DRUID"), ("Idol", [18]))
 
 
+    def test_generated_slot_definitions_match_wowhead_slot_order_and_inventory_ids(self):
+        labels = [label for _, label, _ in build_data.SLOT_DEFINITIONS]
+        keys = [key for key, _, _ in build_data.SLOT_DEFINITIONS]
+        self.assertEqual(labels, build_data.ORDER)
+        self.assertEqual(len(keys), len(set(keys)))
+        definitions = {key: inv for key, _, inv in build_data.SLOT_DEFINITIONS}
+        self.assertEqual(definitions["rings"], [11, 12])
+        self.assertEqual(definitions["trinkets"], [13, 14])
+        self.assertEqual(definitions["off_hand"], [17])
+        self.assertEqual(definitions["totem"], [18])
+
+
 class ItemParsingTests(unittest.TestCase):
     def test_item_faction_markers_and_notes_are_assigned_to_the_right_item(self):
         raw = (

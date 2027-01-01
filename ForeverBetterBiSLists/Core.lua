@@ -119,6 +119,42 @@ local function IsNotificationTarget(spec,filter)
  return spec.class==(ns.playerClass or ns.class)
 end
 
+local function BuildCustomListMatchIndex()
+ local direct=ns.CustomLists and ns.CustomLists.BuildSelectedItemIndex() or {}
+ local index,seenTurnins={},{}
+ for itemID,memberships in pairs(direct) do
+  local entries={}
+  for _,membership in ipairs(memberships) do
+   local copy={}
+   for key,value in pairs(membership) do copy[key]=value end
+   entries[#entries+1]=copy
+  end
+  index[itemID]=entries
+ end
+
+ -- Selected custom-list results also match their known token/source items.
+ -- Use the direct membership index as the source so token chains cannot recurse.
+ for tokenID,gives in pairs(ns.data.turnins or {}) do
+  for _,resultID in ipairs(gives) do
+   for _,membership in ipairs(direct[resultID] or {}) do
+    local dedupKey=tostring(membership.id)..":"..tostring(resultID)
+    seenTurnins[tokenID]=seenTurnins[tokenID] or {}
+    if not seenTurnins[tokenID][dedupKey] then
+     seenTurnins[tokenID][dedupKey]=true
+     local copy={}
+     for key,value in pairs(membership) do copy[key]=value end
+     copy.resultID=resultID
+     copy.resultName=ns.data.items[resultID] and ns.data.items[resultID].n
+     local entries=index[tokenID] or {}
+     index[tokenID]=entries
+     entries[#entries+1]=copy
+    end
+   end
+  end
+ end
+ return index
+end
+
 -- Build a tooltip-specific index using notification targets while retaining the
 -- active phase, faction filtering, per-slot ranking and turn-in tooltip behavior.
 function ns.BuildTooltipIndex()
@@ -147,6 +183,7 @@ function ns.BuildTooltipIndex()
   end
  end
  ns.tooltipIndex=index
+ ns.customTooltipIndex=BuildCustomListMatchIndex()
 end
 
 function ns.BuildAlertIndex()
@@ -177,6 +214,7 @@ function ns.BuildAlertIndex()
   end
  end
  ns.alertIndex=index
+ ns.customListAlertIndex=BuildCustomListMatchIndex()
  ns.BuildTooltipIndex()
 end
 
@@ -219,6 +257,20 @@ local function AddLines(tooltip,data)
    AddEntry(tooltip,copy,ns.data.items[give] and ns.data.items[give].n)
   end
  end
+ for _,membership in ipairs((ns.customTooltipIndex and ns.customTooltipIndex[id]) or {}) do
+  local listName=tostring(membership.name or "Custom list"):gsub("|","||")
+  local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
+  if membership.faction and membership.faction~="" then className=className.." / "..membership.faction end
+  local slotLabel=ns.CustomLists and ns.CustomLists.GetSlotLabel(membership.slot) or "Unassigned"
+  local line=("|cff66bbffCustom List|r: %s (%s) - %s"):format(listName,className,slotLabel)
+  if membership.resultName then
+   line=line.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
+  end
+  if membership.note and membership.note~="" then
+   line=line.." - "..tostring(membership.note):gsub("|","||")
+  end
+  tooltip:AddLine(line)
+ end
 end
 local function HookTooltips()
  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
@@ -232,33 +284,81 @@ end
 -- Notification engine: observe Blizzard roll/quest APIs only. No native loot frame is
 -- moved, replaced, or hooked, so layout addons such as ForeverLootRollMover remain in control.
 local function AlertMatches(id)
- local rows=ns.alertIndex and ns.alertIndex[id]
- if not rows or #rows==0 then return end
- local name=(ns.data.items[id] and ns.data.items[id].n) or ("Item "..id)
+ local rows=ns.alertIndex and ns.alertIndex[id] or {}
+ local customRows=ns.customListAlertIndex and ns.customListAlertIndex[id] or {}
+ if #rows==0 and #customRows==0 then return end
+
+ local item=ns.data.items[id]
+ local name=(item and item.n) or ("Item "..id)
  local matches,seen={},{}
  for _,e in ipairs(rows) do
   local label=(ns.CLASS_NAMES[e.class] or e.class).." "..e.spec.name.." - "..e.slot.label
   if e.resultName then label=label.." (upgrades to "..e.resultName..")" end
   if not seen[label] then seen[label]=true; matches[#matches+1]=label end
  end
+ for _,membership in ipairs(customRows) do
+  local listName=tostring(membership.name or "Custom list"):gsub("|","||")
+  local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
+  if membership.faction and membership.faction~="" then className=className.." / "..membership.faction end
+  local slotLabel=ns.CustomLists and ns.CustomLists.GetSlotLabel(membership.slot) or "Unassigned"
+  local label=("|cff66bbffCustom List|r: %s (%s) - %s"):format(listName,className,slotLabel)
+  if membership.resultName then
+   label=label.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
+  end
+  if membership.note and membership.note~="" then
+   label=label.." - "..tostring(membership.note):gsub("|","||")
+  end
+  if not seen[label] then seen[label]=true; matches[#matches+1]=label end
+ end
  return name,matches
 end
 local recent={}
-local function Notify(id,source,key)
+local function Notify(id,source,eventKey)
  local a=ns.db and ns.db.alerts
  if not a or not a.enabled or type(id)~="number" or not Plain(id) then return end
  if source=="drop" and not a.drops then return end
  if source=="quest" and not a.questRewards then return end
  local name,matches=AlertMatches(id)
  if not name then return end
+
  local now=GetTime and GetTime() or 0
- key=tostring(key or (source..":"..id))
- if recent[key] and now-recent[key]<8 then return end
- recent[key]=now
+ -- Different event IDs can describe the same item from the same source
+ -- (for example quest choice and quest-loot events). Deduplicate by item/source.
+ local dedupKey=tostring(source)..":"..tostring(id)
+ if recent[dedupKey] and now-recent[dedupKey]<8 then return end
+ recent[dedupKey]=now
  for k,t in pairs(recent) do if now-t>60 then recent[k]=nil end end
- if a.visual and ns.ShowItemAlert then ns.ShowItemAlert(id,name,matches,source) end
+
+ local metadata
+ local customRows=ns.customListAlertIndex and ns.customListAlertIndex[id]
+ if a.visual and not ns.data.items[id] and customRows and #customRows>0 and ns.CustomLists then
+  local resolving=true
+  metadata=ns.CustomLists.ResolveItem(id,function(resolved)
+   if resolving then return end
+   local current=ns.db and ns.db.alerts
+   if not resolved or not current or not current.enabled or not current.visual
+      or (source=="drop" and not current.drops)
+      or (source=="quest" and not current.questRewards)
+      or not ns.ShowItemAlert then
+    return
+   end
+   -- Recheck current targets: the user may have deselected/deleted the list
+   -- while item metadata was loading.
+   local currentName,currentMatches=AlertMatches(id)
+   if currentName then
+    ns.ShowItemAlert(id,resolved.name or currentName,currentMatches,source,nil,resolved)
+   end
+  end)
+  resolving=false
+  if metadata and metadata.name then name=metadata.name end
+ end
+
+ if a.visual and ns.ShowItemAlert then ns.ShowItemAlert(id,name,matches,source,nil,metadata) end
  if a.audio and ns.PlayAlertSound then ns.PlayAlertSound() end
 end
+
+ns.GetItemAlertMatches=AlertMatches
+ns.NotifyItem=Notify
 local function GetRollItemID(rollID)
  if type(GetLootRollItemLink)=="function" then
   local ok,link=pcall(GetLootRollItemLink,rollID)
@@ -403,6 +503,10 @@ init:SetScript("OnEvent",function()
   ForeverBetterBiSListsDB = type(legacyDB) == "table" and legacyDB or {}
  end
  local db=ForeverBetterBiSListsDB; ns.db=db; InitDB(db)
+ if ns.CustomLists and ns.CustomLists.Initialize then
+  local ok,err=ns.CustomLists.Initialize(db)
+  if not ok and db.debug then print("|cffffd100BiS Lists|r custom lists:",err) end
+ end
  if type(db.spec)~="table" then db.spec={} end
  if type(db.slot)~="table" then db.slot={} end
  local phaseKnown=false; for _,p in ipairs(ns.PHASES) do if p.id==db.phase then phaseKnown=true end end
@@ -417,6 +521,10 @@ SLASH_FOREVERBETTERBISLISTS3="/bislists"
 SlashCmdList["FOREVERBETTERBISLISTS"]=function(msg)
  if not ns.db then return end
  msg=(msg or ""):lower():match("^%s*(.-)%s*$")
+ if msg=="custom" then
+  if ns.ToggleCustomLists then ns.ToggleCustomLists(true) end
+  return
+ end
  if msg=="all" or msg=="top" then
   ns.db.tooltipAll=(msg=="all")
   print("|cffffd100BiS Lists|r: tooltips show "..(ns.db.tooltipAll and "every listed item." or "the first three places and BiS items."))
