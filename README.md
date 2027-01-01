@@ -36,13 +36,15 @@ An in-game gear reference for **World of Warcraft: Forever**, built around the r
 
 ## Item tooltips
 
-BiS recommendations are added directly to item tooltips in a dedicated **BEST IN SLOT** section. Each row aligns the specialization and equipment slot on the left with its position and guide rating on the right. By default, the tooltip highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
+BiS recommendations appear in a **separate tooltip panel** beside the native item tooltip. The native tooltip is left untouched, so its layout and any information added by other addons remain independent. The panel contains separate **BEST IN SLOT** and **CUSTOM LISTS** sections, with thin dividers between them.
 
-A thin divider separates addon content from the item's native tooltip, and a second divider separates built-in BiS matches from the **CUSTOM LISTS** section. Custom-list rows show the list name and equipment position, with the class/faction target and any note or turn-in reward beneath it.
+Each BiS row aligns the specialization and equipment slot on the left with its position and guide rating on the right. By default, the panel highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
 
-Choose a BiS highlight color from **Red, Coral, Gold, Green, Blue or White**. Red is the default. Custom-list matches retain their blue accent.
+Custom-list rows show the list name and equipment position, with the class/faction target and any note or turn-in reward beneath it. BiS rows use the selected highlight color; custom-list matches retain their blue accent.
 
-Turn-in items and tokens are also matched to the BiS items they produce, so the tooltip identifies the recommended reward rather than leaving the source item unmarked.
+The panel appears beside the main item tooltip or item-reference tooltip, moves to the other side when there is insufficient screen space, and closes with its source tooltip. Comparison tooltips are intentionally excluded to avoid duplicate panels.
+
+Turn-in items and tokens are also matched to the BiS items they produce, so the panel identifies the recommended reward rather than leaving the source item unmarked.
 
 ## Custom item lists
 
