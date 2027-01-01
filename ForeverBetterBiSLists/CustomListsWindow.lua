@@ -84,7 +84,12 @@ local function FactionOptions()
 end
 
 local function SlotOptions()
-    return ns.CustomLists.GetSlotOptions()
+    local list = selectedID and ns.CustomLists.GetList(selectedID)
+    local class = list and list.class or currentClass
+        or ns.playerClass or select(2, UnitClass("player")) or "WARRIOR"
+    local faction = list and list.faction or currentFaction
+        or ns.ClassProfiles.GetCurrentFaction()
+    return ns.CustomLists.GetSlotOptions(class, faction)
 end
 
 local function SlotLabel(key)
@@ -432,6 +437,16 @@ local function RefreshPickers()
     frame.factionPicker:Show()
     frame.factionPicker:SetValue(faction, faction)
     frame.factionPicker:RefreshOptions()
+
+    if frame.addSlotPicker then
+        frame.addSlotPicker:RefreshOptions()
+        local selectedSlot = frame.addSlotPicker.value
+        if selectedSlot and not ns.CustomLists.IsSlotAvailableForClass(selectedSlot, class, faction) then
+            frame.addSlotPicker:SetValue(nil, "Choose slot")
+            if searchFrame then searchFrame:Hide() end
+        end
+        RefreshAddControls()
+    end
 end
 
 local function Refresh()
