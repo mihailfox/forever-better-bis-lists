@@ -390,7 +390,7 @@ itemData[30006] = {
     "Weapon", "Wands", 1, "INVTYPE_RANGEDRIGHT", 116, 1, 2, 19,
 }
 itemData[30007] = {
-    "Test Idol", "|Hitem:30007|h[Test Idol]|h", 3, 60, 40,
+    "Test Class Relic", "|Hitem:30007|h[Test Class Relic]|h", 3, 60, 40,
     "Miscellaneous", "Idols", 1, "INVTYPE_RELIC", 117, 1, 15, 0,
 }
 check(lists.ItemMatchesSlot(30001, "head") == true,
