@@ -522,11 +522,13 @@ local function HookTooltips()
  -- Any rebuild of either primary tooltip first dismisses the previous side panel.
  -- This also clears stale BiS content when the tooltip changes from an item to a
  -- spell, unit or other data type.
- TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes,function(tooltip)
+ -- Forever's processor passes (tooltipType, tooltipFrame, tooltipData)
+ -- to callbacks. The tooltip frame is the second argument, not the first.
+ TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes,function(_,tooltip)
   if IsSupportedItemTooltip(tooltip) then HideBiSTooltip() end
  end)
 
- TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(tooltip,data)
+ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(_,tooltip,data)
   local ok,err=pcall(HandleItemTooltip,tooltip,data)
   if not ok then
    HideBiSTooltip()
