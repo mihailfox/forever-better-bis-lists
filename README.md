@@ -48,7 +48,9 @@ Turn-in items and tokens are also matched to the BiS items they produce, so the 
 
 ## Custom item lists
 
-Create account-wide lists for any supported class and faction. Each list has a class-and-faction equipment profile. Add items by item ID or hyperlink, or search names known to the addon or game client. Choose an equipment position before searching or adding; results are filtered by the selected position and the list's class profile. The editor waits for item metadata and rejects known-incompatible or unverified entries. Add notes, reorder entries, and browse saved lists from the main BiS window.
+Create account-wide lists for any supported class and faction. Each list has a class-and-faction equipment profile, with the current character's faction detected automatically as the default. Add items by item ID or hyperlink, or search names available in the bundled BiS data and item metadata known to the game client. Name search is not a complete in-game item database. Choose an equipment position before searching or adding; results are filtered by the selected position and the list's class profile. The editor resolves uncached item metadata asynchronously and rejects known-incompatible or unverified entries. Add notes, reorder entries, and browse saved lists from the main BiS window.
+
+The manager supports creating, renaming, duplicating and deleting lists. Selected lists have independent notification-target controls and can add their items to tooltips. For detailed setup, equipment rules, search limits and transfer instructions, see the [Custom Item Lists guide](docs/custom-item-lists.md).
 
 The equipment selector uses actual positions rather than overlapping weapon subtypes:
 
@@ -79,7 +81,7 @@ The default target is **My Class**, which monitors every specialization for your
 ## Quick access
 
 - `/fbis`, `/bis` or `/bislists` — open or close the BiS browser.
-- `/biscustom` — open the Custom Lists manager.
+- `/biscustom` or `/fbis custom` — open the Custom Lists manager.
 - `/fbis options` or `/fbis config` — open the addon settings.
 - `/fbis all` — show every listed recommendation in item tooltips.
 - `/fbis top` — return tooltips to the default top-three and BiS-only view.
@@ -95,6 +97,13 @@ The minimap button can be moved and hidden from the options panel. Left-click it
 ## Data
 
 Item recommendations and acquisition details are taken from the [Wowhead World of Warcraft: Forever class guides](https://www.wowhead.com/forever/guides/classes). The browser displays the last-updated date reported for the selected specialization's guide.
+
+## Project documentation
+
+- [Custom Item Lists guide](docs/custom-item-lists.md) — player instructions for creating, managing, and sharing lists.
+- [Custom Item Lists implementation reference](docs/custom-item-lists-requirements.md) — architecture, data model, migration, and validation rules.
+- [CurseForge description](docs/curseforge-description.md) — copy-ready Markdown for the project listing.
+- [Refreshing BiS guide data](docs/data-refresh.md) — maintainer workflow for rebuilding the generated guide dataset.
 
 ---
 

@@ -1,5 +1,6 @@
 # Unreleased
 
+- Added a complete, copy-ready CurseForge project description covering the browser, contextual tooltips, custom lists, import/export, notifications, minimap controls, commands, and documented limitations.
 - Prevented the BiS side panel from covering equipped-item comparison tooltips: it moves to the clear side when possible and hides temporarily when neither side has room, then returns when comparisons close.
 - Added class names to every built-in BiS tooltip row, alongside specialization and equipment slot, so matches remain clear with multiple class/spec targets selected.
 - Moved BiS and custom-list matches into an independent side tooltip, leaving the native item tooltip and other addons' content untouched; added automatic side selection, stale-panel cleanup and source-tooltip lifecycle handling.
