@@ -1033,8 +1033,7 @@ function M.ItemMatchesSlot(input, slot)
     end
 
     if slotKey == "main_hand" then
-        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_2HWEAPON"
-            or equipLoc == "INVTYPE_WEAPONMAINHAND"
+        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
     elseif slotKey == "main_hand_dagger" then
         if not hasSubtype(metadata, "dagger") then
             if tostring(metadata.itemSubType or "") == "" then
@@ -1048,8 +1047,7 @@ function M.ItemMatchesSlot(input, slot)
             return nil, "weapon subtype is unavailable"
         end
         if hasSubtype(metadata, "dagger") then return false, "daggers are excluded from this slot" end
-        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_2HWEAPON"
-            or equipLoc == "INVTYPE_WEAPONMAINHAND"
+        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
     elseif slotKey == "one_hand" then
         return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
             or equipLoc == "INVTYPE_WEAPONOFFHAND"

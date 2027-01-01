@@ -409,6 +409,9 @@ check(lists.ItemMatchesSlot(30004, "main_hand_no_dagger") == true,
 check(lists.ItemMatchesSlot(30005, "two_hand") == true
     and lists.ItemMatchesSlot(30005, "one_hand") == false,
     "two-handed weapons must not match One-Hand")
+check(lists.ItemMatchesSlot(30005, "main_hand") == false
+    and lists.ItemMatchesSlot(30005, "main_hand_no_dagger") == false,
+    "two-handed weapons must only match the Two-Hand category")
 check(lists.ItemMatchesSlot(30006, "wand") == true
     and lists.ItemMatchesSlot(30006, "ranged") == false,
     "wands must be separated from generic ranged weapons")
