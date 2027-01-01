@@ -663,7 +663,7 @@ local function CreateTransferWindow()
     title:SetPoint("TOPLEFT", 20, -17)
     title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
     local instructions = Text(transferFrame,
-        "Export: select all text and copy it. Import: paste a complete export string below, then choose Import.",
+        "Export creates a checksummed Base64 text block. Copy the complete string to share it outside the game. Import verifies the checksum before creating a new list.",
         "GameFontHighlightSmall")
     instructions:SetPoint("TOPLEFT", 20, -44)
     instructions:SetWidth(675)
@@ -679,7 +679,7 @@ local function CreateTransferWindow()
     edit:SetTextInsets(7, 7, 7, 7)
     edit:SetWidth(650)
     edit:SetHeight(330)
-    edit:SetMaxLetters(40000)
+    edit:SetMaxLetters(50000)
     edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     scroll:SetScrollChild(edit)
     transferFrame.edit = edit
@@ -879,37 +879,8 @@ local function Create()
     end)
     frame.deleteButton:SetPoint("TOPLEFT", 14, -489)
 
-    local shareLabel = Text(left, "SHARE WITH PLAYER", "GameFontNormalSmall")
-    shareLabel:SetPoint("TOPLEFT", 14, -521)
-    shareLabel:SetTextColor(0.72, 0.72, 0.74)
-    frame.shareTargetEdit = EditBox(left, 128, 24)
-    frame.shareTargetEdit:SetPoint("TOPLEFT", 14, -540)
-    frame.shareTargetEdit:SetMaxLetters(64)
-    frame.shareTargetEdit:SetScript("OnEnterPressed", function(self)
-        self:ClearFocus()
-        if frame.shareButton then frame.shareButton:GetScript("OnClick")(frame.shareButton) end
-    end)
-    frame.shareTargetEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    frame.shareButton = Button(left, "Send", 58, function()
-        if not selectedID then
-            SetStatus("Select a list before sharing.", true)
-            return
-        end
-        if not ns.CustomListsShare then
-            SetStatus("In-game sharing is unavailable; use Export instead.", true)
-            return
-        end
-        local ok, err = ns.CustomListsShare.Send(selectedID, frame.shareTargetEdit:GetText())
-        if not ok then
-            SetStatus(err or "Could not send list.", true)
-        else
-            SetStatus("Share offer sent. Waiting for the other player to accept.")
-        end
-    end)
-    frame.shareButton:SetPoint("LEFT", frame.shareTargetEdit, "RIGHT", 6, 0)
-
     frame.exportButton = Button(left, "Export", 96, function() OpenTransfer("export") end)
-    frame.exportButton:SetPoint("TOPLEFT", 14, -576)
+    frame.exportButton:SetPoint("TOPLEFT", 14, -521)
     frame.importButton = Button(left, "Import", 96, function() OpenTransfer("import") end)
     frame.importButton:SetPoint("LEFT", frame.exportButton, "RIGHT", 8, 0)
 
@@ -1057,87 +1028,6 @@ function ns.ToggleCustomLists(show)
     end
 end
 
-
-local sharePromptFrame
-local sharePromptQueue = {}
-local showNextSharePrompt
-
-local function finishSharePrompt(accepted)
-    if not sharePromptFrame then return end
-    local respond = sharePromptFrame.respond
-    sharePromptFrame.respond = nil
-    sharePromptFrame:Hide()
-    if respond then respond(accepted == true) end
-    if showNextSharePrompt then showNextSharePrompt() end
-end
-
-local function CreateSharePromptFrame()
-    if sharePromptFrame then return end
-
-    sharePromptFrame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    sharePromptFrame:SetSize(430, 190)
-    sharePromptFrame:SetPoint("CENTER")
-    sharePromptFrame:SetFrameStrata("FULLSCREEN_DIALOG")
-    sharePromptFrame:SetToplevel(true)
-    sharePromptFrame:SetClampedToScreen(true)
-    sharePromptFrame:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 14,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    sharePromptFrame:SetBackdropColor(1, 1, 1, 0.99)
-    sharePromptFrame:SetBackdropBorderColor(0.58, 0.43, 0.20, 0.95)
-
-    local title = Text(sharePromptFrame, "INCOMING CUSTOM LIST", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 18, -18)
-    title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-    sharePromptFrame.message = Text(sharePromptFrame, "", "GameFontHighlight")
-    sharePromptFrame.message:SetPoint("TOPLEFT", 18, -52)
-    sharePromptFrame.message:SetWidth(390)
-    sharePromptFrame.message:SetWordWrap(true)
-
-    local accept = Button(sharePromptFrame, "Accept & Import", 130, function()
-        finishSharePrompt(true)
-    end)
-    accept:SetPoint("BOTTOMLEFT", 18, 18)
-    local decline = Button(sharePromptFrame, "Decline", 90, function()
-        finishSharePrompt(false)
-    end)
-    decline:SetPoint("BOTTOMRIGHT", -18, 18)
-    sharePromptFrame:Hide()
-end
-
-showNextSharePrompt = function()
-    CreateSharePromptFrame()
-    if sharePromptFrame:IsShown() then return end
-
-    local nextPrompt = table.remove(sharePromptQueue, 1)
-    if not nextPrompt then return end
-
-    local offer = nextPrompt.offer
-    sharePromptFrame.respond = nextPrompt.respond
-    sharePromptFrame.message:SetText(("%s wants to send you the custom list \"%s\" (%d items). Accepting imports a new copy; it does not overwrite your lists."):format(
-        tostring(offer.sender), tostring(offer.listName), tonumber(offer.itemCount) or 0
-    ))
-    sharePromptFrame:Show()
-end
-
-function ns.PromptCustomListShare(offer, respond)
-    sharePromptQueue[#sharePromptQueue + 1] = {
-        offer = offer,
-        respond = respond,
-    }
-    showNextSharePrompt()
-end
-
-function ns.OnCustomListShareStatus(message, isError)
-    SetStatus(message, isError)
-    if not frame or not frame:IsShown() then
-        local color = isError and "|cffff6666" or "|cffd1b36b"
-        print(color .. "BiS Lists: " .. tostring(message) .. "|r")
-    end
-end
 
 SLASH_FOREVERBETTERBISLISTSCUSTOM1 = "/biscustom"
 SlashCmdList["FOREVERBETTERBISLISTSCUSTOM"] = function()

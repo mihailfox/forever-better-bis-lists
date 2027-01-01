@@ -42,6 +42,12 @@ Choose a highlight color from **Red, Coral, Gold, Green, Blue or White**. Red is
 
 Turn-in items and tokens are also matched to the BiS items they produce, so the tooltip can show the recommended reward rather than leaving the source item unmarked.
 
+## Custom item lists
+
+Create account-wide lists for any supported class and faction. Add items by item ID or hyperlink, search names already known to the addon/client, attach notes, and reorder entries. Selected lists can independently participate in loot and quest-reward notifications and item tooltips.
+
+Export produces a versioned `FBISL:2` text block with a Base64-encoded payload and an Adler-32 checksum. Import verifies the checksum and validates the data before creating a new list; it never overwrites an existing list. Copy the complete text block to share it through Discord, a website or another external channel. The previous `FBISL:1` format remains supported for imports.
+
 ## Loot and quest notifications
 
 Optional alerts identify recommended items when they appear as a **group-loot drop** or a **quest reward**.

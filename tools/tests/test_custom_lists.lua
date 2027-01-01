@@ -364,39 +364,70 @@ check(#apiNameSearch == 1 and apiNameSearch[1].itemID == 9876
     and apiNameSearch[1].exact,
     "exact name lookup should use C_Item.GetItemIDForItemInfo when available")
 
--- Portable import/export preserves list metadata, item order, IDs and notes.
-check(lists.SetItemNote(copied.id, 22397, "note | with: delimiters and 100% value") == true,
+-- Portable import/export uses Base64 with checksum verification.
+check(lists.SetItemNote(copied.id, 22397, "note | with: delimiters and 100% value – ș") == true,
     "could not set an export test note")
 local exported, exportError = lists.ExportList(copied.id)
 check(type(exported) == "string" and exportError == nil,
     "custom list should export to a portable text string")
-check(exported:find("%%7C") ~= nil and exported:find("%%3A") ~= nil
-    and exported:find("%%25") ~= nil,
-    "export text should safely encode delimiters and percent signs")
+check(exported:match("^FBISL:2:%x%x%x%x%x%x%x%x:[A-Za-z0-9+/=]+$") ~= nil,
+    "new exports should use the versioned Base64 plus checksum format")
+
 local parsedExport, parseError = lists.ParseExport(exported)
 check(parsedExport ~= nil and parseError == nil,
     "valid export text should parse: " .. tostring(parseError))
 check(parsedExport.name == "Raid Utility Copy" and parsedExport.class == "DRUID"
     and parsedExport.faction == "Alliance",
     "portable export should preserve list name, class and faction")
-check(parsedExport.items[1].note == "note | with: delimiters and 100% value",
-    "portable export should preserve arbitrary note text")
+check(parsedExport.items[1].note == "note | with: delimiters and 100% value – ș",
+    "portable export should preserve delimiters, percent signs and UTF-8 text")
+
+-- Wrapped Base64 remains pasteable in clients/editors that insert line breaks.
+local header, checksumValue, encodedBody = exported:match("^(FBISL:2:)(%x%x%x%x%x%x%x%x):(.*)$")
+local wrappedExport = header .. checksumValue .. ":" .. encodedBody:sub(1, 24)
+    .. "\n" .. encodedBody:sub(25)
+check(lists.ParseExport(wrappedExport) ~= nil,
+    "Base64 line wrapping should not invalidate an otherwise valid export")
+
+-- A syntactically valid but altered checksum must be rejected before importing.
+local changedChecksum = (checksumValue:sub(1, 1) == "0" and "1" or "0") .. checksumValue:sub(2)
+local corruptedExport = header .. changedChecksum .. ":" .. encodedBody
+local checksumResult, checksumError = lists.ParseExport(corruptedExport)
+check(checksumResult == nil and tostring(checksumError):find("checksum mismatch", 1, true) ~= nil,
+    "tampered payload checksum should be detected")
+
+local invalidBase64 = header .. checksumValue .. ":!" .. encodedBody:sub(2)
+check(lists.ParseExport(invalidBase64) == nil,
+    "invalid Base64 characters must be rejected")
+check(lists.ParseExport("return os.execute('bad')") == nil,
+    "import parser must reject executable Lua content")
+
 local imported, importError = lists.ImportList(exported)
 check(imported ~= nil, "valid list import failed: " .. tostring(importError))
 check(imported.name == "Raid Utility Copy (Imported)" and imported.class == "DRUID"
     and imported.faction == "Alliance" and #imported.items == 1,
     "import should create a non-overwriting copy with the original profile")
 check(imported.items[1].itemID == 22397
-    and imported.items[1].note == "note | with: delimiters and 100% value",
+    and imported.items[1].note == "note | with: delimiters and 100% value – ș",
     "import should preserve item IDs and notes")
 local importedAgain = assert(lists.ImportList(exported))
 check(importedAgain.name == "Raid Utility Copy (Imported 2)",
     "repeated imports should generate unique names instead of overwriting lists")
-check(lists.ParseExport("return os.execute('bad')") == nil,
-    "import parser must reject executable Lua content")
-check(lists.ParseExport(exported .. "|I:22397:duplicate") == nil,
-    "import parser must reject duplicate item IDs")
-check(lists.ParseExport(exported:sub(1, #exported - 1) .. "%") == nil,
-    "import parser must reject malformed percent escapes")
+
+-- Continue accepting the previous plain-text FBISL:1 format.
+local legacyExport = "FBISL:1|N:Legacy List|C:DRUID|F:Alliance|I:22397:legacy note"
+local legacyParsed, legacyError = lists.ParseExport(legacyExport)
+check(legacyParsed ~= nil and legacyError == nil and legacyParsed.name == "Legacy List"
+    and legacyParsed.items[1].note == "legacy note",
+    "legacy FBISL:1 exports should remain importable")
+check(lists.ParseExport(
+    "FBISL:1|N:Duplicate Test|C:DRUID|F:Alliance|I:22397:|I:22397:duplicate"
+) == nil, "legacy parser must reject duplicate item IDs")
+check(lists.ParseExport(
+    "FBISL:1|N:Malformed%|C:DRUID|F:Alliance|I:22397:"
+) == nil, "legacy parser must reject malformed percent escapes")
+check(lists.ParseExport(
+    "FBISL:1|N:Bad UTF-8 %C0%AF|C:DRUID|F:Alliance|I:22397:"
+) == nil, "legacy parser must reject invalid UTF-8 sequences")
 
 print("Custom list data foundation tests passed.")

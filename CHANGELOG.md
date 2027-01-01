@@ -1,3 +1,11 @@
+# Unreleased
+
+- Removed in-game custom-list sharing because addon-message communication is unavailable in the Forever client API.
+- Replaced plain-text exports with a versioned Base64 format protected by an Adler-32 checksum; imports verify integrity and strictly validate UTF-8 and Base64 data.
+- Retained import compatibility with existing `FBISL:1` exports.
+
+---
+
 # 1.2.1
 
 - Fixed native item-slot placeholder icons when browsing other classes, using Forever's `C_PaperDollInfo.GetInventorySlotInfoForInvSlot()` API with compatibility fallbacks.

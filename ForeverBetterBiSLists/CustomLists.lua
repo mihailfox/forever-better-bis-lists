@@ -614,15 +614,84 @@ function M.OnItemInfoReceived(itemID, success)
 end
 
 
--- Portable, non-executable list format. Every free-text field is percent-encoded;
--- import never evaluates Lua or executes content supplied by another player.
-local EXPORT_MAGIC = "FBISL:1"
+-- Portable, non-executable list format.
+-- New exports use Base64 plus an Adler-32 checksum over the decoded UTF-8 payload.
+-- FBISL:1 remains importable for backward compatibility, but has no checksum.
+local EXPORT_MAGIC = "FBISL:2"
+local LEGACY_EXPORT_MAGIC = "FBISL:1"
 local MAX_EXPORT_BYTES = 32768
+local MAX_ENCODED_EXPORT_BYTES = 50000
 local MAX_IMPORT_ITEMS = 500
+local BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local BASE64_VALUES = {}
+
+for index = 1, #BASE64_ALPHABET do
+    BASE64_VALUES[BASE64_ALPHABET:sub(index, index)] = index - 1
+end
+
+local function isValidUTF8(value)
+    if type(value) ~= "string" then return false end
+
+    local index = 1
+    while index <= #value do
+        local first = value:byte(index)
+        local second = value:byte(index + 1)
+        local third = value:byte(index + 2)
+        local fourth = value:byte(index + 3)
+
+        if first <= 0x7F then
+            index = index + 1
+        elseif first >= 0xC2 and first <= 0xDF then
+            if not second or second < 0x80 or second > 0xBF then return false end
+            index = index + 2
+        elseif first == 0xE0 then
+            if not second or second < 0xA0 or second > 0xBF
+                or not third or third < 0x80 or third > 0xBF then
+                return false
+            end
+            index = index + 3
+        elseif (first >= 0xE1 and first <= 0xEC) or (first >= 0xEE and first <= 0xEF) then
+            if not second or second < 0x80 or second > 0xBF
+                or not third or third < 0x80 or third > 0xBF then
+                return false
+            end
+            index = index + 3
+        elseif first == 0xED then
+            if not second or second < 0x80 or second > 0x9F
+                or not third or third < 0x80 or third > 0xBF then
+                return false
+            end
+            index = index + 3
+        elseif first == 0xF0 then
+            if not second or second < 0x90 or second > 0xBF
+                or not third or third < 0x80 or third > 0xBF
+                or not fourth or fourth < 0x80 or fourth > 0xBF then
+                return false
+            end
+            index = index + 4
+        elseif first >= 0xF1 and first <= 0xF3 then
+            if not second or second < 0x80 or second > 0xBF
+                or not third or third < 0x80 or third > 0xBF
+                or not fourth or fourth < 0x80 or fourth > 0xBF then
+                return false
+            end
+            index = index + 4
+        elseif first == 0xF4 then
+            if not second or second < 0x80 or second > 0x8F
+                or not third or third < 0x80 or third > 0xBF
+                or not fourth or fourth < 0x80 or fourth > 0xBF then
+                return false
+            end
+            index = index + 4
+        else
+            return false
+        end
+    end
+
+    return true
+end
 
 local function encodeField(value)
-    -- Keep normal text readable in logged addon messages. Escape only the format
-    -- delimiters, percent signs and control characters that could corrupt the record.
     local text = tostring(value or "")
     text = text:gsub("([%%|:])", function(character)
         return string.format("%%%02X", string.byte(character))
@@ -636,64 +705,113 @@ local function decodeField(value)
     if type(value) ~= "string" then return nil end
     local invalid = value:gsub("%%[%x][%x]", "")
     if invalid:find("%", 1, true) then return nil end
-    return (value:gsub("%%(%x%x)", function(hex)
+
+    local decoded = value:gsub("%%(%x%x)", function(hex)
         return string.char(tonumber(hex, 16))
-    end))
+    end)
+    if not isValidUTF8(decoded) then return nil end
+    return decoded
 end
 
-function M.ExportList(id)
-    local list = store and store.byID[id]
-    if not list then return nil, "list not found" end
-    if #list.items > MAX_IMPORT_ITEMS then
-        return nil, "list contains more than 500 items and cannot be exported"
-    end
+local function base64Encode(value)
+    local output = {}
+    for index = 1, #value, 3 do
+        local first = value:byte(index)
+        local second = value:byte(index + 1)
+        local third = value:byte(index + 2)
 
-    local parts = {
-        EXPORT_MAGIC,
-        "N:" .. encodeField(list.name),
-        "C:" .. list.class,
-        "F:" .. list.faction,
-    }
-    for _, entry in ipairs(list.items) do
-        parts[#parts + 1] = ("I:%d:%s"):format(
-            entry.itemID, encodeField(entry.note or "")
-        )
-    end
+        local a = math.floor(first / 4)
+        local b = (first % 4) * 16 + math.floor((second or 0) / 16)
+        local c = second and ((second % 16) * 4 + math.floor((third or 0) / 64)) or nil
+        local d = third and (third % 64) or nil
 
-    local exported = table.concat(parts, "|")
-    if #exported > MAX_EXPORT_BYTES then
-        return nil, "list is too large to export (maximum 32 KB)"
+        output[#output + 1] = BASE64_ALPHABET:sub(a + 1, a + 1)
+        output[#output + 1] = BASE64_ALPHABET:sub(b + 1, b + 1)
+        output[#output + 1] = c and BASE64_ALPHABET:sub(c + 1, c + 1) or "="
+        output[#output + 1] = d and BASE64_ALPHABET:sub(d + 1, d + 1) or "="
     end
-    return exported
+    return table.concat(output)
 end
 
-function M.ParseExport(exported)
-    if type(exported) ~= "string" then
-        return nil, "paste a custom-list export string"
-    end
-    exported = trim(exported)
-    if #exported == 0 then return nil, "export string is empty" end
-    if #exported > MAX_EXPORT_BYTES then
-        return nil, "export string exceeds the 32 KB limit"
+local function base64Decode(value)
+    if type(value) ~= "string" or #value == 0 or #value % 4 ~= 0 then
+        return nil, "invalid Base64 length"
     end
 
+    local output = {}
+    for index = 1, #value, 4 do
+        local firstChar = value:sub(index, index)
+        local secondChar = value:sub(index + 1, index + 1)
+        local thirdChar = value:sub(index + 2, index + 2)
+        local fourthChar = value:sub(index + 3, index + 3)
+
+        local a = BASE64_VALUES[firstChar]
+        local b = BASE64_VALUES[secondChar]
+        local c = thirdChar == "=" and nil or BASE64_VALUES[thirdChar]
+        local d = fourthChar == "=" and nil or BASE64_VALUES[fourthChar]
+        local isLastBlock = index + 3 == #value
+
+        if a == nil or b == nil or (thirdChar ~= "=" and c == nil)
+            or (fourthChar ~= "=" and d == nil) then
+            return nil, "export contains invalid Base64 characters"
+        end
+        if thirdChar == "=" and fourthChar ~= "=" then
+            return nil, "export contains invalid Base64 padding"
+        end
+        if (thirdChar == "=" or fourthChar == "=") and not isLastBlock then
+            return nil, "Base64 padding is only valid at the end of the export"
+        end
+        if thirdChar == "=" and b % 16 ~= 0 then
+            return nil, "export contains non-canonical Base64 padding"
+        end
+        if fourthChar == "=" and thirdChar ~= "=" and c % 4 ~= 0 then
+            return nil, "export contains non-canonical Base64 padding"
+        end
+
+        output[#output + 1] = string.char(a * 4 + math.floor(b / 16))
+        if thirdChar ~= "=" then
+            output[#output + 1] = string.char((b % 16) * 16 + math.floor(c / 4))
+        end
+        if fourthChar ~= "=" then
+            output[#output + 1] = string.char((c % 4) * 64 + d)
+        end
+    end
+
+    return table.concat(output)
+end
+
+local function adler32(value)
+    local a, b = 1, 0
+    for index = 1, #value do
+        a = (a + value:byte(index)) % 65521
+        b = (b + a) % 65521
+    end
+    return string.format("%04x%04x", b, a)
+end
+
+local function parsePayload(payload, hasLegacyMagic)
     local parts = {}
-    for part in exported:gmatch("[^|]+") do
+    for part in payload:gmatch("[^|]+") do
         parts[#parts + 1] = part
     end
-    if parts[1] ~= EXPORT_MAGIC then
-        return nil, "unsupported custom-list format or version"
+
+    local firstField = 1
+    if hasLegacyMagic then
+        if parts[1] ~= LEGACY_EXPORT_MAGIC then
+            return nil, "unsupported custom-list format or version"
+        end
+        firstField = 2
     end
 
     local parsed = { items = {} }
     local seenItems = {}
-    for index = 2, #parts do
+    for index = firstField, #parts do
         local field = parts[index]
         local key, value = field:match("^([NCF]):(.*)$")
         if key == "N" then
             if parsed.name ~= nil then return nil, "duplicate list name field" end
             parsed.name = decodeField(value)
-            if parsed.name == nil then return nil, "invalid encoded list name" end
+            if parsed.name == nil then return nil, "invalid encoded list name or UTF-8 text" end
         elseif key == "C" then
             if parsed.class ~= nil then return nil, "duplicate class field" end
             parsed.class = value
@@ -711,9 +829,9 @@ function M.ParseExport(exported)
                 return nil, "export contains more than 500 items"
             end
             local note = decodeField(encodedNote)
-            if note == nil then return nil, "invalid encoded item note" end
+            if note == nil then return nil, "invalid encoded item note or UTF-8 text" end
             if #note > MAX_NOTE_LENGTH then
-                return nil, "an item note exceeds the 180-character limit"
+                return nil, "an item note exceeds the 180-byte limit"
             end
             seenItems[itemID] = true
             parsed.items[#parsed.items + 1] = {
@@ -723,12 +841,95 @@ function M.ParseExport(exported)
         end
     end
 
+    if parsed.name == nil then return nil, "export has no list name" end
     parsed.name = normalizedName(parsed.name)
     parsed.faction = ns.ClassProfiles.NormalizeFaction(parsed.faction)
     if parsed.name == "" then return nil, "export has no list name" end
     if not validClass(parsed.class) then return nil, "export has an unsupported class" end
     if not parsed.faction then return nil, "export has an invalid faction" end
     return parsed
+end
+
+function M.ExportList(id)
+    local list = store and store.byID[id]
+    if not list then return nil, "list not found" end
+    if #list.items > MAX_IMPORT_ITEMS then
+        return nil, "list contains more than 500 items and cannot be exported"
+    end
+
+    local parts = {
+        "N:" .. encodeField(list.name),
+        "C:" .. list.class,
+        "F:" .. list.faction,
+    }
+    for _, entry in ipairs(list.items) do
+        parts[#parts + 1] = ("I:%d:%s"):format(
+            entry.itemID, encodeField(entry.note or "")
+        )
+    end
+
+    local payload = table.concat(parts, "|")
+    if #payload > MAX_EXPORT_BYTES then
+        return nil, "list is too large to export (maximum 32 KB before encoding)"
+    end
+    if not isValidUTF8(payload) then
+        return nil, "list contains invalid UTF-8 text and cannot be exported"
+    end
+
+    local exported = table.concat({
+        EXPORT_MAGIC,
+        adler32(payload),
+        base64Encode(payload),
+    }, ":")
+    if #exported > MAX_ENCODED_EXPORT_BYTES then
+        return nil, "encoded list is too large to export"
+    end
+    return exported
+end
+
+function M.ParseExport(exported)
+    if type(exported) ~= "string" then
+        return nil, "paste a custom-list export string"
+    end
+    exported = trim(exported)
+    if #exported == 0 then return nil, "export string is empty" end
+    if #exported > MAX_ENCODED_EXPORT_BYTES then
+        return nil, "export string exceeds the 50 KB limit"
+    end
+
+    if exported:sub(1, #EXPORT_MAGIC + 1) == EXPORT_MAGIC .. ":" then
+        local checksumValue, encoded = exported:match("^FBISL:2:([%x]+):([%s%S]+)$")
+        if not checksumValue or not encoded then
+            return nil, "invalid FBISL:2 export header"
+        end
+        if #checksumValue ~= 8 then
+            return nil, "export checksum must contain exactly eight hexadecimal characters"
+        end
+
+        -- Whitespace is ignored in the Base64 body so line-wrapped text can be pasted.
+        encoded = encoded:gsub("%s", "")
+        local payload, decodeError = base64Decode(encoded)
+        if not payload then return nil, decodeError end
+        if #payload > MAX_EXPORT_BYTES then
+            return nil, "decoded export exceeds the 32 KB payload limit"
+        end
+        if not isValidUTF8(payload) then
+            return nil, "decoded export contains invalid UTF-8 text"
+        end
+        if adler32(payload) ~= checksumValue:lower() then
+            return nil, "export checksum mismatch; the text may be incomplete or altered"
+        end
+        return parsePayload(payload, false)
+    end
+
+    if exported:sub(1, #LEGACY_EXPORT_MAGIC) == LEGACY_EXPORT_MAGIC then
+        if #exported > MAX_EXPORT_BYTES then
+            return nil, "legacy export exceeds the 32 KB limit"
+        end
+        return parsePayload(exported, true)
+    end
+
+    return nil, "unsupported custom-list format or version"
 end
 
 function M.ImportList(exported, nameOverride)

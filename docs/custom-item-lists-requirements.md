@@ -200,28 +200,18 @@ Requirements:
 - Deleting a list must clean up its notification references.
 
 
-### 5.1 Import, export, sharing and item search
+### 5.1 Portable import/export
 
-**Portable import/export**
-
-- Export one list as a versioned plain-text string beginning with `FBISL:1`.
-- Include list name, class, faction, ordered item IDs and notes. Do not export volatile item metadata or notification-target settings.
-- Escape format delimiters, percent signs and control characters while keeping normal names and notes readable in the exported text.
-- Parse the format as data only. Never use `loadstring`, Lua table evaluation or executable import payloads.
+- Export one list as a versioned text string using the format `FBISL:2:<8-hex Adler-32 checksum>:<Base64 payload>`.
+- Serialize the list name, class, faction, ordered item IDs and notes. Do not export volatile item metadata or notification-target settings.
+- Encode the serialized UTF-8 payload with a pure Lua 5.1-compatible Base64 encoder; do not rely on optional client libraries or bitwise extensions.
+- Calculate the Adler-32 checksum over the decoded serialized payload. Verify it after Base64 decoding and before parsing or creating a list.
+- Reject invalid Base64 alphabet/padding, oversized payloads, checksum mismatches, malformed percent escapes, invalid UTF-8, unsupported classes/factions, duplicate item IDs and oversized notes.
+- Allow whitespace within the Base64 body so line-wrapped text can be pasted.
 - Import creates a new list; it never replaces an existing list. If the class already has a list with the same name, append an Imported suffix and a sequence number.
-- Validate the format version, class, faction, item IDs, duplicate IDs, note lengths and payload size before creating the list.
-
-**In-game sharing**
-
-- Add a Share action that sends a private addon-message offer to a named player using the `WHISPER` addon channel.
-- Prefer `C_ChatInfo.SendAddonMessageLogged` for user-generated list content and receive it through `CHAT_MSG_ADDON_LOGGED`. Use the legacy addon-message API only as a compatibility fallback.
-- The receiver must have this addon installed and enabled. The receiver sees the sender, list name and item count, then explicitly accepts or declines.
-- Only after acceptance, send the export payload in ordered chunks. Each message must remain below the game's 255-byte addon-message limit; split only at UTF-8 character boundaries and use a conservative send interval to respect per-prefix throttling.
-- Include a transfer ID, expected byte length, checksum and chunk count. Do not import until all chunks arrive and the reconstructed payload passes validation.
-- Never overwrite a list on receipt. Import as a separate list and acknowledge success or failure to the sender.
-- Expire stalled offers/transfers and limit pending offers. Check `C_ChatInfo.InChatMessagingLockdown()` and `C_ChatInfo.AreOutgoingAddonChatMessagesRestricted()` before sending, and display a clear reason when transmission is blocked. Sharing is a convenience transport for list data, not a way to execute remote code.
-- Check `IsTrialAccount()` and `IsVeteranTrialAccount()` before sending; these account types cannot send addon messages in Forever 1.60.1. Keep manual text Export/Import available as the fallback.
-- Keep manual text Export/Import as a fallback. Exported text can be shared through Discord, a website or a normal whisper even if the recipient does not have the addon; the recipient must install the addon before importing it into the game. Manual transfer also works when an account cannot send addon messages.
+- Continue accepting legacy `FBISL:1` exports for backward compatibility. Legacy exports have no checksum, so they receive the same strict field and UTF-8 validation but cannot receive integrity verification.
+- Base64 is an encoding, not encryption. Adler-32 detects accidental corruption but is not a cryptographic signature or sender authentication mechanism.
+- Do not use addon-message APIs or provide in-game player-to-player transfer. Users exchange exported text through external channels such as Discord, websites or ordinary chat.
 
 **Item search**
 
@@ -239,7 +229,7 @@ Keep responsibilities separated:
 2. **Custom list storage** — CRUD, validation, stable IDs, ordering and SavedVariables migration.
 3. **Item resolver** — parses hyperlinks/IDs, requests client item data, tracks pending metadata and refreshes the UI.
 4. **Custom list UI** — list manager, class profile summary and item editor.
-5. **Import/export and sharing** — serializes lists as validated data, and optionally transports them through accepted whisper addon messages.
+5. **Portable import/export** — serializes lists as validated, checksummed text data for manual exchange outside the game.
 6. **Item search** — searches the bundled BiS item names and client-known item metadata, then uses the existing asynchronous item resolver.
 7. **Notification index** — merges selected custom-list item IDs with the existing BiS notification matching path without changing built-in selection semantics.
 8. **Tooltip index** — merges selected custom-list membership with built-in tooltip entries while preserving their distinct presentation.
@@ -256,18 +246,17 @@ The feature is complete when all of the following hold:
 4. Hunter profiles include the appropriate ranged weapon categories.
 5. Faction-level weapon-training summaries and level-gated armor proficiency are represented without presenting mixed character access as universally usable.
 6. A user can add an item by hyperlink, ID or name search; see its resolved metadata when available; add a note; reorder it; and remove it.
-7. A user can export a list to a versioned text format and import it as a new list without overwriting an existing list.
-8. Two addon users can share a list through an accepted whisper transfer, with chunk validation and an import confirmation.
-9. Users can still exchange text exports when in-game addon-message sending is unavailable or the receiver does not have the addon.
-10. Lists and their order survive `/reload` and client restart.
-11. Selecting a custom list in Notification Options causes its items to match the enabled group-loot and quest-reward notification sources.
-12. Custom-list selection does not reset or replace the existing BiS class/spec notification targets.
-13. Tooltip entries reflect selected custom lists and are independent of the main-window class dropdown.
-14. An item matching multiple custom lists and/or built-in BiS targets produces one aggregated alert.
-15. Turn-in/token mappings continue to work for custom-list result items.
-16. Deleting a selected list removes stale notification references.
-17. Existing built-in BiS browsing, ranking, tooltips and notifications continue to behave as before.
-18. Lua 5.1 syntax, data validation, package validation and new unit/static tests pass.
+7. A user can export a list using the versioned Base64 format with an Adler-32 checksum; importing verifies integrity and creates a new list without overwriting an existing one.
+8. Legacy `FBISL:1` exports remain importable. New text exports can be exchanged manually outside the client; the addon does not use in-game addon-message communication.
+9. Lists and their order survive `/reload` and client restart.
+10. Selecting a custom list in Notification Options causes its items to match the enabled group-loot and quest-reward notification sources.
+11. Custom-list selection does not reset or replace the existing BiS class/spec notification targets.
+12. Tooltip entries reflect selected custom lists and are independent of the main-window class dropdown.
+13. An item matching multiple custom lists and/or built-in BiS targets produces one aggregated alert.
+14. Turn-in/token mappings continue to work for custom-list result items.
+15. Deleting a selected list removes stale notification references.
+16. Existing built-in BiS browsing, ranking, tooltips and notifications continue to behave as before.
+17. Lua 5.1 syntax, data validation, package validation and new unit/static tests pass.
 
 ## 8. Suggested implementation order
 
