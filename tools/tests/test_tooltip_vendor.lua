@@ -286,6 +286,9 @@ _G.ShoppingTooltip2 = comparisonRight
 
 -- Re-render after the comparison frames are available so the addon hooks them.
 GameTooltip:SetMerchantItem(1)
+assert(type(comparisonLeft.hooks.OnShow) == "function"
+    and type(comparisonRight.hooks.OnShow) == "function",
+    "both equipped-item comparison frames should be hooked by the BiS tooltip")
 
 comparisonLeft:Show()
 comparisonRight:Show()
