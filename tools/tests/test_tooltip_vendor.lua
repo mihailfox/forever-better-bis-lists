@@ -312,6 +312,8 @@ assert(currentPoint and currentPoint[1] == "TOPLEFT"
 GameTooltip.shown = false
 GameTooltip:SetSize(360, 160)
 GameTooltip:Show()
+print("DEBUG WIDTH", panel:GetWidth(), GameTooltip:GetWidth(),
+    panel.__fbisLayoutWidth, type(GameTooltip.hooks.OnShow), GameTooltip.shown)
 assert(panel:GetWidth() == GameTooltip:GetWidth(),
     "BiS panel should follow source tooltip width changes and reflow its content")
 
