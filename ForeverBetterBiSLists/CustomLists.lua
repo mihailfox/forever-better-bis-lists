@@ -604,27 +604,55 @@ local function readItemMetadata(itemID)
     if itemMetadataCache[itemID] then return itemMetadataCache[itemID] end
 
     if C_Item and type(C_Item.GetItemInfo) == "function" then
-        local ok, info = pcall(C_Item.GetItemInfo, itemID)
-        if ok and type(info) == "table" and info.name then
-            local metadata = {
-                itemID = itemID,
-                name = info.name,
-                link = info.hyperlink or info.link,
-                quality = info.quality,
-                itemLevel = info.itemLevel,
-                requiredLevel = info.requiredLevel,
-                itemType = info.itemType,
-                itemSubType = info.itemSubType,
-                equipLoc = info.inventoryType or info.equipLoc,
-                icon = info.iconFileID or info.icon,
-                classID = info.classID,
-                subClassID = info.subclassID or info.subClassID,
-            }
-            itemMetadataCache[itemID] = metadata
-            return metadata
+        -- C_Item.GetItemInfo returns the legacy multi-value tuple on WoW Forever.
+        -- Some newer clients expose an ItemInfo table instead, so support both.
+        local ok, first, second, third, fourth, fifth, sixth, seventh, eighth,
+            ninth, tenth, eleventh, twelfth, thirteenth = pcall(C_Item.GetItemInfo, itemID)
+        if ok then
+            local metadata
+            if type(first) == "table" then
+                local info = first
+                local name = info.name or info.itemName
+                if type(name) == "string" and name ~= "" then
+                    metadata = {
+                        itemID = itemID,
+                        name = name,
+                        link = info.hyperlink or info.itemLink or info.link,
+                        quality = info.quality or info.itemQuality,
+                        itemLevel = info.itemLevel,
+                        requiredLevel = info.requiredLevel or info.itemMinLevel,
+                        itemType = info.itemType,
+                        itemSubType = info.itemSubType,
+                        equipLoc = info.itemEquipLoc or info.inventoryType or info.equipLoc,
+                        icon = info.iconFileID or info.itemTexture or info.icon,
+                        classID = info.classID,
+                        subClassID = info.subclassID or info.subClassID,
+                    }
+                end
+            elseif type(first) == "string" and first ~= "" then
+                metadata = {
+                    itemID = itemID,
+                    name = first,
+                    link = second,
+                    quality = third,
+                    itemLevel = fourth,
+                    requiredLevel = fifth,
+                    itemType = sixth,
+                    itemSubType = seventh,
+                    equipLoc = ninth,
+                    icon = tenth,
+                    classID = twelfth,
+                    subClassID = thirteenth,
+                }
+            end
+            if metadata then
+                itemMetadataCache[itemID] = metadata
+                return metadata
+            end
         end
     end
 
+    -- Legacy global fallback for clients that do not expose C_Item.GetItemInfo.
     if type(GetItemInfo) == "function" then
         local values = { GetItemInfo(itemID) }
         if type(values[1]) == "string" and values[1] ~= "" then
@@ -648,7 +676,6 @@ local function readItemMetadata(itemID)
     end
     return nil
 end
-
 local function requestItemLoad(itemID)
     if C_Item and type(C_Item.RequestLoadItemDataByID) == "function" then
         pcall(C_Item.RequestLoadItemDataByID, itemID)
