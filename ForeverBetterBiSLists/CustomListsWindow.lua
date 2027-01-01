@@ -993,7 +993,7 @@ local function Create()
             SetStatus(err or "Could not rename list.", true)
         end
     end)
-    frame.renameButton:SetPoint("TOPLEFT", 14, -479)
+    frame.renameButton:SetPoint("TOPLEFT", frame.createButton, "TOPRIGHT", 8, 0)
 
     frame.duplicateButton = Button(left, "Duplicate", 96, function()
         if not selectedID then return end
