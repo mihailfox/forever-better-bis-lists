@@ -314,9 +314,55 @@ local function HideBiSTooltip()
  if bisTooltip then bisTooltip:Hide() end
 end
 
-local function PositionBiSTooltip(sourceTooltip,tooltip)
- tooltip:ClearAllPoints()
+local function ComparisonTooltipFrames(sourceTooltip)
+ local frames,seen={},{}
+ local function add(frame)
+  if frame and not seen[frame] then
+   seen[frame]=true
+   frames[#frames+1]=frame
+  end
+ end
 
+ -- The primary tooltip exposes its comparison frames on clients that use the
+ -- legacy shopping-tooltip layout.
+ if type(sourceTooltip.shoppingTooltips)=="table" then
+  for _,frame in pairs(sourceTooltip.shoppingTooltips) do add(frame) end
+ end
+
+ -- Keep explicit fallbacks for the main item tooltip and item-reference tooltip.
+ for index=1,3 do
+  if sourceTooltip==GameTooltip then
+   add(_G["ShoppingTooltip"..index])
+  elseif sourceTooltip==ItemRefTooltip then
+   add(_G["ItemRefShoppingTooltip"..index])
+  end
+ end
+ return frames
+end
+
+local function VisibleComparisonTooltips(sourceTooltip)
+ local visible={}
+ for _,frame in ipairs(ComparisonTooltipFrames(sourceTooltip)) do
+  if frame.IsShown and frame:IsShown() then
+   visible[#visible+1]=frame
+  end
+ end
+ return visible
+end
+
+local function SideOverlapsComparison(left,right,comparisonFrames)
+ for _,frame in ipairs(comparisonFrames) do
+  if not frame.GetLeft or not frame.GetRight then return true end
+  local frameLeft,frameRight=frame:GetLeft(),frame:GetRight()
+  -- A shown comparison frame without usable bounds is treated as occupying
+  -- both sides. Hiding our panel is safer than guessing and covering it.
+  if not frameLeft or not frameRight then return true end
+  if left<frameRight and right>frameLeft then return true end
+ end
+ return false
+end
+
+local function PositionBiSTooltip(sourceTooltip,tooltip)
  local screenWidth=UIParent:GetWidth()
  local sourceLeft=sourceTooltip:GetLeft()
  local sourceRight=sourceTooltip:GetRight()
@@ -324,15 +370,77 @@ local function PositionBiSTooltip(sourceTooltip,tooltip)
  local gap=8
  local rightSpace=sourceRight and (screenWidth-sourceRight) or 0
  local leftSpace=sourceLeft or 0
+ local comparisonFrames=VisibleComparisonTooltips(sourceTooltip)
+ local side
 
- if rightSpace>=panelWidth+gap or rightSpace>=leftSpace then
+ if #comparisonFrames>0 then
+  -- Comparison tooltips occupy one side of the main tooltip. Prefer the
+  -- opposite side, but only when the full panel fits without intersecting
+  -- any visible comparison frame.
+  if not sourceLeft or not sourceRight then return false end
+  local rightLeft=sourceRight+gap
+  local rightEdge=rightLeft+panelWidth
+  local leftRight=sourceLeft-gap
+  local leftEdge=leftRight-panelWidth
+  local rightFits=rightEdge<=screenWidth
+     and not SideOverlapsComparison(rightLeft,rightEdge,comparisonFrames)
+  local leftFits=leftEdge>=0
+     and not SideOverlapsComparison(leftEdge,leftRight,comparisonFrames)
+
+  if rightFits and leftFits then
+   side=rightSpace>=leftSpace and "right" or "left"
+  elseif rightFits then
+   side="right"
+  elseif leftFits then
+   side="left"
+  else
+   return false
+  end
+ else
+  -- Preserve the normal side-selection behavior when no item comparison
+  -- tooltips are visible.
+  side=(rightSpace>=panelWidth+gap or rightSpace>=leftSpace) and "right" or "left"
+ end
+
+ tooltip:ClearAllPoints()
+ if side=="right" then
   tooltip:SetPoint("TOPLEFT",sourceTooltip,"TOPRIGHT",gap,0)
  else
   tooltip:SetPoint("TOPRIGHT",sourceTooltip,"TOPLEFT",-gap,0)
  end
-
  tooltip:SetFrameLevel(sourceTooltip:GetFrameLevel()+5)
  tooltip:SetClampedToScreen(true)
+ return true
+end
+
+local function RefreshBiSTooltipPosition()
+ if not activeSourceTooltip or not bisTooltip then return end
+ if activeSourceTooltip.IsShown and not activeSourceTooltip:IsShown() then return end
+
+ if PositionBiSTooltip(activeSourceTooltip,bisTooltip) then
+  bisTooltip:Show()
+ else
+  -- Keep the source active so the panel can return as soon as the comparison
+  -- frames close or move away.
+  bisTooltip:Hide()
+ end
+end
+
+local function HookComparisonTooltip(frame)
+ if not frame or not frame.HookScript or frame.__fbisComparisonTooltipHooked then return end
+ frame.__fbisComparisonTooltipHooked=true
+ frame:HookScript("OnShow",function()
+  RefreshBiSTooltipPosition()
+ end)
+ frame:HookScript("OnHide",function()
+  RefreshBiSTooltipPosition()
+ end)
+end
+
+local function HookComparisonTooltips(sourceTooltip)
+ for _,frame in ipairs(ComparisonTooltipFrames(sourceTooltip)) do
+  HookComparisonTooltip(frame)
+ end
 end
 
 local function ResetPanelContent(panel)
@@ -492,8 +600,8 @@ local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
 
  panel:SetHeight(y+PANEL_PADDING)
  activeSourceTooltip=sourceTooltip
- PositionBiSTooltip(sourceTooltip,panel)
- panel:Show()
+ HookComparisonTooltips(sourceTooltip)
+ RefreshBiSTooltipPosition()
 end
 
 local function HookSourceTooltip(tooltip)
@@ -502,9 +610,10 @@ local function HookSourceTooltip(tooltip)
 
  -- Post-calls run before the source tooltip's final Show(). Reposition again
  -- from OnShow so the anchor calculation uses its final dimensions.
+ HookComparisonTooltips(tooltip)
  tooltip:HookScript("OnShow",function(self)
-  if activeSourceTooltip==self and bisTooltip and bisTooltip:IsShown() then
-   PositionBiSTooltip(self,bisTooltip)
+  if activeSourceTooltip==self and bisTooltip then
+   RefreshBiSTooltipPosition()
   end
  end)
 
