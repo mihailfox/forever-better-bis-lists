@@ -5,6 +5,21 @@ local ns = {}
 local itemData = {}
 local requestedItemID
 local activeFaction = "Alliance"
+local itemEventFrame
+
+-- Minimal frame stub to verify the addon's real GET_ITEM_INFO_RECEIVED registration.
+CreateFrame = function(frameType)
+    local eventFrame = { frameType = frameType }
+    function eventFrame:RegisterEvent(event)
+        self.registeredEvent = event
+        return true
+    end
+    function eventFrame:SetScript(script, callback)
+        if script == "OnEvent" then self.onEvent = callback end
+    end
+    itemEventFrame = eventFrame
+    return eventFrame
+end
 
 UnitFactionGroup = function(unit)
     if unit == "player" then return activeFaction end
@@ -40,6 +55,11 @@ loadModule("ForeverBetterBiSLists/CustomLists.lua")
 
 local profiles = ns.ClassProfiles
 local lists = ns.CustomLists
+
+check(itemEventFrame ~= nil
+    and itemEventFrame.registeredEvent == "GET_ITEM_INFO_RECEIVED"
+    and type(itemEventFrame.onEvent) == "function",
+    "CustomLists must register a GET_ITEM_INFO_RECEIVED listener during module initialization")
 
 local targetIndexRefreshes = 0
 ns.BuildAlertIndex = function()
@@ -336,9 +356,9 @@ itemData[5678] = {
     "Pending Item", "|Hitem:5678::::::::60:::::|h[Pending Item]|h", 2, 40, 30,
     "Armor", "Cloth", 1, "INVTYPE_CHEST", 456, 1, 4, 1,
 }
-lists.OnItemInfoReceived(5678, true)
+itemEventFrame.onEvent(itemEventFrame, "GET_ITEM_INFO_RECEIVED", 5678, true)
 check(callbackMetadata and callbackMetadata.name == "Pending Item",
-    "item load callback did not receive resolved metadata")
+    "registered GET_ITEM_INFO_RECEIVED event did not complete the pending item callback")
 check(callbackError == nil, "successful metadata resolution should not return an error")
 
 -- Re-initializing from the same SavedVariables table preserves the user data.

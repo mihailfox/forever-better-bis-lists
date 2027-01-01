@@ -1168,3 +1168,7 @@ function M.SearchItems(query, limit, slot)
 end
 
 ns.CustomLists = M
+
+-- Register the item metadata event immediately so asynchronous ResolveItem callbacks
+-- (including slot filtering in the custom-list manager) are always completed.
+M.RegisterItemInfoEvent()
