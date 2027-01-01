@@ -1,6 +1,6 @@
 # Unreleased
 
-- Fixed missing BiS side tooltips on vendor and buyback items by hooking the merchant tooltip setters directly, resolving item IDs from vendor tooltip data, and moving the BiS panel above/below the source tooltip when equipped-item comparisons occupy both sides.
+- Fixed missing BiS tooltips on vendor and buyback items by hooking the merchant tooltip setters directly and resolving item IDs from vendor tooltip data. The BiS panel now always appears directly beneath the main item tooltip, including when equipped-item comparisons are shown.
 
 - Added a complete, copy-ready CurseForge project description covering the browser, contextual tooltips, custom lists, import/export, notifications, minimap controls, commands, and documented limitations.
 - Prevented the BiS side panel from covering equipped-item comparison tooltips: it moves to the clear side when possible and hides temporarily when neither side has room, then returns when comparisons close.
