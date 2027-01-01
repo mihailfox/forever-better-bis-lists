@@ -121,6 +121,7 @@ function UIParent:GetWidth() return 1920 end
 function UIParent:GetHeight() return 1080 end
 
 GameTooltip = newFrame("GameTooltip")
+GameTooltip:SetSize(420, 160)
 ItemRefTooltip = newFrame("ItemRefTooltip")
 MerchantFrame = { selectedTab = 1 }
 
@@ -290,6 +291,8 @@ assert(merchantTooltipDataRequested,
     "vendor tooltip hook should request C_TooltipInfo.GetMerchantItem data")
 assert(GameTooltip.lastMerchantSlot == 1,
     "merchant tooltip setter should receive the selected vendor slot")
+assert(panel:GetWidth() == GameTooltip:GetWidth(),
+    "BiS panel width should match the main tooltip width")
 
 -- Vendor hover automatically opens equipped-item comparison tooltips.
 -- The BiS panel must remain anchored below the main tooltip regardless of
@@ -305,7 +308,15 @@ assert(currentPoint and currentPoint[1] == "TOPLEFT"
             tostring(currentPoint and currentPoint[2] == GameTooltip),
             tostring(currentPoint and currentPoint[3])))
 
+-- Rebuild the panel if the source tooltip's width changes while it is active.
+GameTooltip.shown = false
+GameTooltip:SetSize(360, 160)
+GameTooltip:Show()
+assert(panel:GetWidth() == GameTooltip:GetWidth(),
+    "BiS panel should follow source tooltip width changes and reflow its content")
+
 -- Some tooltip data sources provide only a hyperlink, not data.id.
+GameTooltip:SetSize(340, 160)
 GameTooltip:Hide()
 GameTooltip:Show()
 assert(type(postCall) == "function", "generic item post-call should be registered")
@@ -314,5 +325,7 @@ postCall(GameTooltip, {
 })
 assert(panel:IsShown(),
     "item tooltip hyperlink should resolve the item when data.id is absent")
+assert(panel:GetWidth() == GameTooltip:GetWidth(),
+    "reused BiS panel should match the width of the next source tooltip")
 
 print("Vendor item tooltip integration tests passed.")
