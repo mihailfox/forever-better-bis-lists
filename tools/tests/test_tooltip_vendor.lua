@@ -123,6 +123,11 @@ function UIParent:GetHeight() return 1080 end
 GameTooltip = newFrame("GameTooltip")
 GameTooltip:SetSize(420, 160)
 ItemRefTooltip = newFrame("ItemRefTooltip")
+ItemRefTooltip:SetSize(360, 140)
+function ItemRefTooltip:SetHyperlink(link)
+    self.lastHyperlink = link
+    self:Show()
+end
 MerchantFrame = { selectedTab = 1 }
 
 local comparisonLeft = newFrame("ShoppingTooltip1")
@@ -184,7 +189,8 @@ hooksecurefunc = function(target, methodName, callback)
         return
     end
 
-    assert(target == GameTooltip, "tooltip method hooks should target GameTooltip")
+    assert(target == GameTooltip or target == ItemRefTooltip,
+        "tooltip method hooks should target supported item tooltip frames")
     local original = target[methodName]
     assert(type(original) == "function", "missing tooltip method " .. tostring(methodName))
     target[methodName] = function(self, ...)
@@ -322,4 +328,25 @@ assert(panel:IsShown(),
 assert(panel:GetWidth() == GameTooltip:GetWidth(),
     "reused BiS panel should match the width of the next source tooltip")
 
-print("Vendor item tooltip integration tests passed.")
+-- Clicking an item hyperlink in chat must display the BiS panel on that first
+-- SetHyperlink call, without requiring the TooltipDataProcessor callback or a
+-- second click after item information has been cached.
+GameTooltip:Hide()
+local link = "|Hitem:12345::::::::60:::::|h[Vendor BiS Item]|h"
+ItemRefTooltip:SetHyperlink(link)
+assert(ItemRefTooltip.lastHyperlink == link,
+    "item reference tooltip should receive the clicked chat hyperlink")
+assert(panel:IsShown(),
+    "the first item-link click should display the matching BiS panel")
+assert(panel:GetWidth() == ItemRefTooltip:GetWidth(),
+    "item-link BiS panel should match the ItemRefTooltip width")
+local itemRefPoint = panel.point
+assert(itemRefPoint and itemRefPoint[2] == ItemRefTooltip,
+    "item-link BiS panel should be anchored beneath ItemRefTooltip")
+
+-- The later item post-call may still run; it must not clear a correct panel.
+postCall(ItemRefTooltip, { hyperlink = link })
+assert(panel:IsShown(),
+    "the data-processor callback should not hide the panel after the direct hyperlink hook")
+
+print("Vendor and item-reference tooltip integration tests passed.")
