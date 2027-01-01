@@ -250,9 +250,6 @@ end
 local bisTooltip
 local activeSourceTooltip
 local activeItemID
-local activeBuiltInEntries
-local activeCustomEntries
-local RenderBiSTooltip
 local PANEL_WIDTH=310
 local PANEL_PADDING=12
 local PANEL_INNER_WIDTH=PANEL_WIDTH-(PANEL_PADDING*2)
@@ -326,8 +323,6 @@ end
 local function HideBiSTooltip()
  activeSourceTooltip=nil
  activeItemID=nil
- activeBuiltInEntries=nil
- activeCustomEntries=nil
  if bisTooltip then bisTooltip:Hide() end
 end
 
@@ -343,21 +338,8 @@ local function PositionBiSTooltip(sourceTooltip,tooltip)
 end
 
 local function RefreshBiSTooltipPosition()
- if not activeSourceTooltip or not activeItemID or not bisTooltip then return end
+ if not activeSourceTooltip or not bisTooltip then return end
  if activeSourceTooltip.IsShown and not activeSourceTooltip:IsShown() then return end
-
- -- Tooltip widths can be finalized or adjusted during the source frame's
- -- OnShow lifecycle. Rebuild the panel when that happens so text wrapping,
- -- columns and dividers stay aligned with the new width.
- local sourceWidth=SourceTooltipWidth(activeSourceTooltip)
- if math.abs(sourceWidth-(bisTooltip.__fbisLayoutWidth or 0))>0.5
-    and RenderBiSTooltip then
-  RenderBiSTooltip(
-   activeSourceTooltip,activeItemID,
-   activeBuiltInEntries or {},activeCustomEntries or {},sourceWidth
-  )
-  return
- end
 
  PositionBiSTooltip(activeSourceTooltip,bisTooltip)
  bisTooltip:Show()
@@ -495,14 +477,12 @@ local function CollectTooltipMatches(itemID)
  return builtInEntries,customEntries
 end
 
-RenderBiSTooltip=function(sourceTooltip,itemID,builtInEntries,customEntries,panelWidth)
+local function RenderBiSTooltip(sourceTooltip,itemID,builtInEntries,customEntries)
  local panel=CreateBiSTooltip()
  panel:Hide()
 
- panelWidth=panelWidth or SourceTooltipWidth(sourceTooltip)
- if type(panelWidth)~="number" or panelWidth<=0 then panelWidth=PANEL_WIDTH end
+ local panelWidth=SourceTooltipWidth(sourceTooltip)
  panel:SetWidth(panelWidth)
- panel.__fbisLayoutWidth=panelWidth
  panel.__fbisInnerWidth=math.max(1,panelWidth-(PANEL_PADDING*2))
 
  ResetPanelContent(panel)
@@ -529,8 +509,6 @@ RenderBiSTooltip=function(sourceTooltip,itemID,builtInEntries,customEntries,pane
  panel:SetHeight(y+PANEL_PADDING)
  activeSourceTooltip=sourceTooltip
  activeItemID=itemID
- activeBuiltInEntries=builtInEntries
- activeCustomEntries=customEntries
  RefreshBiSTooltipPosition()
 end
 
