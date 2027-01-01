@@ -123,7 +123,7 @@ The payload preserves the list name, class, faction, item order, equipment posit
 2. Paste the complete export text into the transfer window.
 3. Click **Import List**.
 
-The addon validates the format, Base64 data, UTF-8 text, checksum, list profile, item IDs and slot assignments before creating a new list. Imports never overwrite an existing list. If the imported name conflicts with an existing list for that class, the addon appends an **(Imported)** suffix and then a number if needed.
+The addon validates the format, Base64 data, UTF-8 text, checksum, class/faction values, item IDs, notes and recognized slot keys before creating a new list. Import does not run the editor's full equipment-compatibility check against every item's live metadata, so review imported entries in-game. Imports never overwrite an existing list. If the imported name conflicts with an existing list for that class, the addon appends an **(Imported)** suffix and then a number if needed.
 
 The current format supports up to 500 items per list, with a decoded payload limit of 32 KB and an encoded text limit of 50 KB. Wrapped Base64 text may contain whitespace. Legacy `FBISL:2` and `FBISL:1` exports remain importable; older slotless entries are assigned to **Unassigned**.
 
