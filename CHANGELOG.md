@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fixed missing BiS side tooltips on vendor and buyback items by handling the merchant item hover path and resolving item IDs from tooltip hyperlinks when needed.
+
 - Added a complete, copy-ready CurseForge project description covering the browser, contextual tooltips, custom lists, import/export, notifications, minimap controls, commands, and documented limitations.
 - Prevented the BiS side panel from covering equipped-item comparison tooltips: it moves to the clear side when possible and hides temporarily when neither side has room, then returns when comparisons close.
 - Added class names to every built-in BiS tooltip row, alongside specialization and equipment slot, so matches remain clear with multiple class/spec targets selected.
