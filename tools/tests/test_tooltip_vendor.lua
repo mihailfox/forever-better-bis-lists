@@ -207,6 +207,7 @@ assert(panel:IsShown(),
 
 -- Some tooltip data sources provide only a hyperlink, not data.id.
 GameTooltip:Hide()
+GameTooltip:Show()
 assert(type(postCall) == "function", "generic item post-call should be registered")
 postCall(GameTooltip, {
     hyperlink = "|Hitem:12345::::::::60:::::|h[Vendor BiS Item]|h",
