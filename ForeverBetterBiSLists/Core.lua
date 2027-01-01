@@ -249,72 +249,129 @@ end
 
 local bisTooltip
 local activeSourceTooltip
+local PANEL_WIDTH=310
+local PANEL_PADDING=12
+local PANEL_INNER_WIDTH=PANEL_WIDTH-(PANEL_PADDING*2)
 
-local function HideTooltipDividers(tooltip)
- local pool=tooltip and tooltip.__fbisTooltipDividers
- if pool then
-  for _,divider in ipairs(pool) do divider:Hide() end
- end
- if tooltip then tooltip.__fbisTooltipDividerIndex=0 end
+local function CreatePanelTexture(panel,layer,point1,relative,point2,x,y,width,height,r,g,b,a)
+ local texture=panel:CreateTexture(nil,layer)
+ texture:SetPoint(point1,relative,point2,x,y)
+ texture:SetSize(width,height)
+ texture:SetColorTexture(r,g,b,a)
+ return texture
 end
 
--- Dividers are drawn only inside our private tooltip frame.
-local function AddTooltipDivider(tooltip,color)
- if type(GameTooltip_AddBlankLineToTooltip)=="function" then
-  GameTooltip_AddBlankLineToTooltip(tooltip)
+local function CreateBiSTooltip()
+ if bisTooltip then return bisTooltip end
+
+ -- Use a plain frame rather than another GameTooltip. This panel has no tooltip
+ -- owner, tooltip data handler or interaction with other tooltip addons.
+ local panel=CreateFrame("Frame","ForeverBetterBiSListsSideTooltip",UIParent)
+ panel:SetFrameStrata("TOOLTIP")
+ panel:SetClampedToScreen(true)
+ panel:EnableMouse(false)
+ panel:SetSize(PANEL_WIDTH,80)
+
+ local background=panel:CreateTexture(nil,"BACKGROUND")
+ background:SetAllPoints(panel)
+ background:SetColorTexture(0.035,0.027,0.016,0.98)
+
+ local borderColor={0.48,0.36,0.19,0.95}
+ CreatePanelTexture(panel,"BORDER","TOPLEFT",panel,"TOPLEFT",0,0,PANEL_WIDTH,1,borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+ CreatePanelTexture(panel,"BORDER","BOTTOMLEFT",panel,"BOTTOMLEFT",0,0,PANEL_WIDTH,1,borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+ CreatePanelTexture(panel,"BORDER","TOPLEFT",panel,"TOPLEFT",0,0,1,80,borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+ CreatePanelTexture(panel,"BORDER","TOPRIGHT",panel,"TOPRIGHT",0,0,1,80,borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+
+ panel.__fbisContent={}
+ panel.__fbisDynamicTextures={}
+ panel:Hide()
+ bisTooltip=panel
+ return panel
+end
+
+local function HideBiSTooltip()
+ activeSourceTooltip=nil
+ if bisTooltip then bisTooltip:Hide() end
+end
+
+local function PositionBiSTooltip(sourceTooltip,tooltip)
+ tooltip:ClearAllPoints()
+
+ local screenWidth=UIParent:GetWidth()
+ local sourceLeft=sourceTooltip:GetLeft()
+ local sourceRight=sourceTooltip:GetRight()
+ local panelWidth=tooltip:GetWidth() or PANEL_WIDTH
+ local gap=8
+ local rightSpace=sourceRight and (screenWidth-sourceRight) or 0
+ local leftSpace=sourceLeft or 0
+
+ if rightSpace>=panelWidth+gap or rightSpace>=leftSpace then
+  tooltip:SetPoint("TOPLEFT",sourceTooltip,"TOPRIGHT",gap,0)
  else
-  tooltip:AddLine(" ")
+  tooltip:SetPoint("TOPRIGHT",sourceTooltip,"TOPLEFT",-gap,0)
  end
 
- local tooltipName=tooltip:GetName()
- local lineIndex=tooltip:NumLines()
- local line=tooltipName and _G[tooltipName.."TextLeft"..lineIndex] or nil
- if not line then return end
-
- local pool=tooltip.__fbisTooltipDividers
- if not pool then
-  pool={}
-  tooltip.__fbisTooltipDividers=pool
- end
-
- local index=(tooltip.__fbisTooltipDividerIndex or 0)+1
- tooltip.__fbisTooltipDividerIndex=index
- local divider=pool[index]
- if not divider then
-  divider=tooltip:CreateTexture(nil,"ARTWORK")
-  pool[index]=divider
- end
-
- divider:ClearAllPoints()
- divider:SetColorTexture(color[1],color[2],color[3],color[4] or 0.72)
- divider:SetHeight(1)
- divider:SetPoint("LEFT",tooltip,"LEFT",10,0)
- divider:SetPoint("RIGHT",tooltip,"RIGHT",-10,0)
- divider:SetPoint("CENTER",line,"CENTER",0,0)
- divider:Show()
+ tooltip:SetFrameLevel(sourceTooltip:GetFrameLevel()+5)
+ tooltip:SetClampedToScreen(true)
 end
 
-local function OutlineTooltipLine(tooltip)
- local tooltipName=tooltip:GetName()
- if not tooltipName then return end
- local lineIndex=tooltip:NumLines()
- for _,side in ipairs({"TextLeft","TextRight"}) do
-  local line=_G[tooltipName..side..lineIndex]
-  if line and line.GetFont and line.SetFont then
-   local face,size=line:GetFont()
-   if face then line:SetFont(face,size,"OUTLINE") end
-  end
+local function ResetPanelContent(panel)
+ for _,region in ipairs(panel.__fbisContent) do
+  region:Hide()
  end
+ for _,texture in ipairs(panel.__fbisDynamicTextures) do
+  texture:Hide()
+ end
+ panel.__fbisContent={}
+ panel.__fbisDynamicTextures={}
 end
 
-local function AddTooltipHeading(tooltip,text,color)
- tooltip:AddLine(text,color[1],color[2],color[3])
- OutlineTooltipLine(tooltip)
+local function AddPanelText(panel,text,fontObject,color,x,y,width,align,minHeight)
+ local fontString=panel:CreateFontString(nil,"ARTWORK",fontObject)
+ fontString:SetPoint("TOPLEFT",panel,"TOPLEFT",x,-y)
+ fontString:SetWidth(width)
+ fontString:SetJustifyH(align or "LEFT")
+ fontString:SetJustifyV("TOP")
+ fontString:SetWordWrap(true)
+ fontString:SetText(text)
+ if color then fontString:SetTextColor(color[1],color[2],color[3]) end
+
+ local height=fontString:GetStringHeight()
+ if not height or height<1 then height=minHeight or 14 end
+ panel.__fbisContent[#panel.__fbisContent+1]=fontString
+ return math.max(height,minHeight or 14)+4
 end
 
-local function AddTooltipDetail(tooltip,label,value)
- if value==nil or value=="" then return end
- tooltip:AddLine("  "..label..": "..TooltipText(value),0.66,0.70,0.76,true)
+local function AddPanelDivider(panel,y,color)
+ local divider=panel:CreateTexture(nil,"ARTWORK")
+ divider:SetPoint("TOPLEFT",panel,"TOPLEFT",PANEL_PADDING,-y)
+ divider:SetSize(PANEL_INNER_WIDTH,1)
+ divider:SetColorTexture(color[1],color[2],color[3],color[4] or 0.75)
+ panel.__fbisDynamicTextures[#panel.__fbisDynamicTextures+1]=divider
+ return y+9
+end
+
+local function AddPanelDoubleLine(panel,left,right,leftColor,rightColor,y)
+ local leftWidth=190
+ local rightWidth=PANEL_INNER_WIDTH-leftWidth-6
+ local leftHeight=AddPanelText(
+  panel,left,"GameFontHighlightSmall",leftColor,
+  PANEL_PADDING,y,leftWidth,"LEFT",14
+ )
+ local rightHeight=AddPanelText(
+  panel,right,"GameFontHighlightSmall",rightColor,
+  PANEL_PADDING+leftWidth+6,y,rightWidth,"RIGHT",14
+ )
+ return y+math.max(leftHeight,rightHeight)
+end
+
+local function AddPanelDetail(panel,label,value,y)
+ if value==nil or value=="" then return y end
+ return y+AddPanelText(
+  panel,"  "..label..": "..TooltipText(value),
+  "GameFontHighlightSmall",{0.66,0.70,0.76},
+  PANEL_PADDING+4,y,PANEL_INNER_WIDTH-8,"LEFT",14
+ )
 end
 
 local function ShouldShowBiSEntry(entry)
@@ -326,35 +383,39 @@ local function ShouldShowBiSEntry(entry)
  return ns.db and ns.db.tooltipAll == true
 end
 
-local function AddBiSEntry(tooltip,entry,rewardName)
+local function AddBiSEntry(panel,entry,rewardName,y)
  local specName=entry.spec and entry.spec.name or "Unknown specialization"
  local slotName=entry.slot and entry.slot.label or "Unassigned slot"
  local rank=TooltipText(entry.rank or "Recommended")
  local position=type(entry.pos)=="number" and ("#"..entry.pos.."  ") or ""
  local left=TooltipText(specName).."  ·  "..TooltipText(slotName)
- local right=position..rank
  local red,green,blue=HexColor(TooltipColor())
 
- tooltip:AddDoubleLine(left,right,0.84,0.87,0.92,red,green,blue)
- OutlineTooltipLine(tooltip)
- AddTooltipDetail(tooltip,"Turn-in reward",rewardName)
- AddTooltipDetail(tooltip,"Note",entry.note)
+ y=AddPanelDoubleLine(
+  panel,left,position..rank,
+  {0.84,0.87,0.92},{red,green,blue},y
+ )
+ y=AddPanelDetail(panel,"Turn-in reward",rewardName,y)
+ y=AddPanelDetail(panel,"Note",entry.note,y)
+ return y
 end
 
-local function AddCustomListEntry(tooltip,membership)
+local function AddCustomListEntry(panel,membership,y)
  local listName=TooltipText(membership.name or "Custom list")
  local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
  if membership.faction and membership.faction~="" then
   className=className.." / "..membership.faction
  end
  local slotLabel=ns.CustomLists and ns.CustomLists.GetSlotLabel(membership.slot) or "Unassigned"
- local blue={0.40,0.73,1}
 
- tooltip:AddDoubleLine(listName,TooltipText(slotLabel),blue[1],blue[2],blue[3],0.84,0.87,0.92)
- OutlineTooltipLine(tooltip)
- AddTooltipDetail(tooltip,"Target",className)
- AddTooltipDetail(tooltip,"Turn-in reward",membership.resultName)
- AddTooltipDetail(tooltip,"Note",membership.note)
+ y=AddPanelDoubleLine(
+  panel,listName,TooltipText(slotLabel),
+  {0.40,0.73,1},{0.84,0.87,0.92},y
+ )
+ y=AddPanelDetail(panel,"Target",className,y)
+ y=AddPanelDetail(panel,"Turn-in reward",membership.resultName,y)
+ y=AddPanelDetail(panel,"Note",membership.note,y)
+ return y
 end
 
 local function CollectTooltipMatches(itemID)
@@ -381,82 +442,34 @@ local function CollectTooltipMatches(itemID)
  return builtInEntries,customEntries
 end
 
-local function CreateBiSTooltip()
- if bisTooltip then return bisTooltip end
-
- local tooltip=CreateFrame(
-  "GameTooltip",
-  "ForeverBetterBiSListsSideTooltip",
-  UIParent,
-  "GameTooltipTemplate"
- )
- tooltip:SetOwner(UIParent,"ANCHOR_NONE")
- tooltip:SetFrameStrata("TOOLTIP")
- tooltip:SetClampedToScreen(true)
- tooltip:SetMinimumWidth(250)
- tooltip:EnableMouse(false)
- tooltip:Hide()
-
- bisTooltip=tooltip
- return tooltip
-end
-
-local function HideBiSTooltip()
- activeSourceTooltip=nil
-
- if bisTooltip then
-  bisTooltip:Hide()
-  bisTooltip:ClearLines()
-  HideTooltipDividers(bisTooltip)
- end
-end
-
-local function PositionBiSTooltip(sourceTooltip,tooltip)
- tooltip:ClearAllPoints()
-
- local screenWidth=UIParent:GetWidth()
- local sourceLeft=sourceTooltip:GetLeft()
- local sourceRight=sourceTooltip:GetRight()
- local panelWidth=tooltip:GetWidth() or 250
- local gap=8
- local rightSpace=sourceRight and (screenWidth-sourceRight) or 0
- local leftSpace=sourceLeft or 0
-
- if rightSpace>=panelWidth+gap or rightSpace>=leftSpace then
-  tooltip:SetPoint("TOPLEFT",sourceTooltip,"TOPRIGHT",gap,0)
- else
-  tooltip:SetPoint("TOPRIGHT",sourceTooltip,"TOPLEFT",-gap,0)
- end
-
- tooltip:SetFrameLevel(sourceTooltip:GetFrameLevel()+2)
- tooltip:SetClampedToScreen(true)
-end
-
 local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
- local tooltip=CreateBiSTooltip()
- tooltip:Hide()
- tooltip:ClearLines()
- HideTooltipDividers(tooltip)
+ local panel=CreateBiSTooltip()
+ panel:Hide()
+ ResetPanelContent(panel)
+
+ local y=PANEL_PADDING
 
  if #builtInEntries>0 then
-  AddTooltipDivider(tooltip,{0.78,0.58,0.24,0.82})
-  AddTooltipHeading(tooltip,"BEST IN SLOT",{1,0.82,0.42})
+  y=y+AddPanelText(panel,"BEST IN SLOT","GameFontNormal",{1,0.82,0.42},PANEL_PADDING,y,PANEL_INNER_WIDTH,"LEFT",18)
+  y=AddPanelDivider(panel,y,{0.78,0.58,0.24,0.82})
   for _,match in ipairs(builtInEntries) do
-   AddBiSEntry(tooltip,match.entry,match.rewardName)
+   y=AddBiSEntry(panel,match.entry,match.rewardName,y)
   end
  end
 
  if #customEntries>0 then
-  AddTooltipDivider(tooltip,{0.32,0.57,0.78,0.78})
-  AddTooltipHeading(tooltip,"CUSTOM LISTS",{0.40,0.73,1})
+  if #builtInEntries>0 then y=AddPanelDivider(panel,y,{0.32,0.57,0.78,0.78}) end
+  y=y+AddPanelText(panel,"CUSTOM LISTS","GameFontNormal",{0.40,0.73,1},PANEL_PADDING,y,PANEL_INNER_WIDTH,"LEFT",18)
+  y=AddPanelDivider(panel,y,{0.32,0.57,0.78,0.78})
   for _,membership in ipairs(customEntries) do
-   AddCustomListEntry(tooltip,membership)
+   y=AddCustomListEntry(panel,membership,y)
   end
  end
 
+ panel:SetHeight(y+PANEL_PADDING)
  activeSourceTooltip=sourceTooltip
- tooltip:Show()
- PositionBiSTooltip(sourceTooltip,tooltip)
+ PositionBiSTooltip(sourceTooltip,panel)
+ panel:Show()
 end
 
 local function HookSourceTooltip(tooltip)
@@ -506,12 +519,15 @@ end
 local function HookTooltips()
  if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
     not Enum or not Enum.TooltipDataType then
+  if ns.db and ns.db.debug then
+   print("|cffffd100BiS Lists|r: item tooltip API unavailable.")
+  end
   return
  end
 
  -- Pre-calls are optional. The item post-call is sufficient to display the panel;
  -- source-tooltip OnHide handles cleanup on clients without pre-call support.
- if TooltipDataProcessor.AddTooltipPreCall then
+ if TooltipDataProcessor.AddTooltipPreCall and TooltipDataProcessor.AllTypes then
   TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes,function(tooltip)
    if IsSupportedItemTooltip(tooltip) then HideBiSTooltip() end
   end)
