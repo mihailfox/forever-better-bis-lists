@@ -722,11 +722,26 @@ local function HookMerchantItemTooltip()
  if ok then merchantTooltipHooked=true end
 end
 
+local merchantTooltipEventsHooked=false
+local function RegisterMerchantTooltipEvents()
+ if merchantTooltipEventsHooked then return end
+ merchantTooltipEventsHooked=true
+
+ -- Blizzard can load the merchant UI after PLAYER_LOGIN. Retry the secure
+ -- function hook when the merchant frame is actually opened.
+ local frame=CreateFrame("Frame")
+ frame:RegisterEvent("MERCHANT_SHOW")
+ frame:SetScript("OnEvent",function()
+  HookMerchantItemTooltip()
+ end)
+end
+
 local function HookTooltips()
  -- Hook the legacy vendor entry point independently so the side panel remains
  -- available even on clients that do not dispatch merchant hovers through the
  -- generic TooltipDataProcessor item callback.
  HookMerchantItemTooltip()
+ RegisterMerchantTooltipEvents()
 
  if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
     not Enum or not Enum.TooltipDataType or not Enum.TooltipDataType.Item then
