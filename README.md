@@ -36,11 +36,13 @@ An in-game gear reference for **World of Warcraft: Forever**, built around the r
 
 ## Item tooltips
 
-BiS recommendations are added directly to item tooltips, with the item's position, specialization, equipment slot and guide rating. By default, the tooltip highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
+BiS recommendations are added directly to item tooltips in a dedicated **BEST IN SLOT** section. Each row aligns the specialization and equipment slot on the left with its position and guide rating on the right. By default, the tooltip highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
 
-Choose a highlight color from **Red, Coral, Gold, Green, Blue or White**. Red is the default.
+A thin divider separates addon content from the item's native tooltip, and a second divider separates built-in BiS matches from the **CUSTOM LISTS** section. Custom-list rows show the list name and equipment position, with the class/faction target and any note or turn-in reward beneath it.
 
-Turn-in items and tokens are also matched to the BiS items they produce, so the tooltip can show the recommended reward rather than leaving the source item unmarked.
+Choose a BiS highlight color from **Red, Coral, Gold, Green, Blue or White**. Red is the default. Custom-list matches retain their blue accent.
+
+Turn-in items and tokens are also matched to the BiS items they produce, so the tooltip identifies the recommended reward rather than leaving the source item unmarked.
 
 ## Custom item lists
 
