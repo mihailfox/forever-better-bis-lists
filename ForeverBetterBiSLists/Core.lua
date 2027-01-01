@@ -250,9 +250,22 @@ end
 local bisTooltip
 local activeSourceTooltip
 local activeItemID
+local activeBuiltInEntries
+local activeCustomEntries
+local RenderBiSTooltip
 local PANEL_WIDTH=310
 local PANEL_PADDING=12
 local PANEL_INNER_WIDTH=PANEL_WIDTH-(PANEL_PADDING*2)
+
+local function SourceTooltipWidth(sourceTooltip)
+ if sourceTooltip and type(sourceTooltip.GetWidth)=="function" then
+  local ok,width=pcall(sourceTooltip.GetWidth,sourceTooltip)
+  if ok and Plain(width) and type(width)=="number" and width>0 then
+   return width
+  end
+ end
+ return PANEL_WIDTH
+end
 
 local function CreatePanelTexture(panel,layer,point1,relative,point2,x,y,width,height,r,g,b,a)
  local texture=panel:CreateTexture(nil,layer)
@@ -313,6 +326,8 @@ end
 local function HideBiSTooltip()
  activeSourceTooltip=nil
  activeItemID=nil
+ activeBuiltInEntries=nil
+ activeCustomEntries=nil
  if bisTooltip then bisTooltip:Hide() end
 end
 
@@ -328,8 +343,21 @@ local function PositionBiSTooltip(sourceTooltip,tooltip)
 end
 
 local function RefreshBiSTooltipPosition()
- if not activeSourceTooltip or not bisTooltip then return end
+ if not activeSourceTooltip or not activeItemID or not bisTooltip then return end
  if activeSourceTooltip.IsShown and not activeSourceTooltip:IsShown() then return end
+
+ -- Tooltip widths can be finalized or adjusted during the source frame's
+ -- OnShow lifecycle. Rebuild the panel when that happens so text wrapping,
+ -- columns and dividers stay aligned with the new width.
+ local sourceWidth=SourceTooltipWidth(activeSourceTooltip)
+ if math.abs(sourceWidth-(bisTooltip.__fbisLayoutWidth or 0))>0.5
+    and RenderBiSTooltip then
+  RenderBiSTooltip(
+   activeSourceTooltip,activeItemID,
+   activeBuiltInEntries or {},activeCustomEntries or {},sourceWidth
+  )
+  return
+ end
 
  PositionBiSTooltip(activeSourceTooltip,bisTooltip)
  bisTooltip:Show()
@@ -365,15 +393,16 @@ end
 local function AddPanelDivider(panel,y,color)
  local divider=panel:CreateTexture(nil,"ARTWORK")
  divider:SetPoint("TOPLEFT",panel,"TOPLEFT",PANEL_PADDING,-y)
- divider:SetSize(PANEL_INNER_WIDTH,1)
+ divider:SetSize(panel.__fbisInnerWidth or PANEL_INNER_WIDTH,1)
  divider:SetColorTexture(color[1],color[2],color[3],color[4] or 0.75)
  panel.__fbisDynamicTextures[#panel.__fbisDynamicTextures+1]=divider
  return y+9
 end
 
 local function AddPanelDoubleLine(panel,left,right,leftColor,rightColor,y)
- local leftWidth=190
- local rightWidth=PANEL_INNER_WIDTH-leftWidth-6
+ local innerWidth=panel.__fbisInnerWidth or PANEL_INNER_WIDTH
+ local leftWidth=math.floor((innerWidth-6)*0.68)
+ local rightWidth=innerWidth-leftWidth-6
  local leftHeight=AddPanelText(
   panel,left,"GameFontHighlightSmall",leftColor,
   PANEL_PADDING,y,leftWidth,"LEFT",14
@@ -390,7 +419,7 @@ local function AddPanelDetail(panel,label,value,y)
  return y+AddPanelText(
   panel,"  "..label..": "..TooltipText(value),
   "GameFontHighlightSmall",{0.66,0.70,0.76},
-  PANEL_PADDING+4,y,PANEL_INNER_WIDTH-8,"LEFT",14
+  PANEL_PADDING+4,y,(panel.__fbisInnerWidth or PANEL_INNER_WIDTH)-8,"LEFT",14
  )
 end
 
@@ -466,15 +495,22 @@ local function CollectTooltipMatches(itemID)
  return builtInEntries,customEntries
 end
 
-local function RenderBiSTooltip(sourceTooltip,itemID,builtInEntries,customEntries)
+RenderBiSTooltip=function(sourceTooltip,itemID,builtInEntries,customEntries,panelWidth)
  local panel=CreateBiSTooltip()
  panel:Hide()
+
+ panelWidth=panelWidth or SourceTooltipWidth(sourceTooltip)
+ if type(panelWidth)~="number" or panelWidth<=0 then panelWidth=PANEL_WIDTH end
+ panel:SetWidth(panelWidth)
+ panel.__fbisLayoutWidth=panelWidth
+ panel.__fbisInnerWidth=math.max(1,panelWidth-(PANEL_PADDING*2))
+
  ResetPanelContent(panel)
 
  local y=PANEL_PADDING
 
  if #builtInEntries>0 then
-  y=y+AddPanelText(panel,"BEST IN SLOT","GameFontNormal",{1,0.82,0.42},PANEL_PADDING,y,PANEL_INNER_WIDTH,"LEFT",18)
+  y=y+AddPanelText(panel,"BEST IN SLOT","GameFontNormal",{1,0.82,0.42},PANEL_PADDING,y,panel.__fbisInnerWidth,"LEFT",18)
   y=AddPanelDivider(panel,y,{0.78,0.58,0.24,0.82})
   for _,match in ipairs(builtInEntries) do
    y=AddBiSEntry(panel,match.entry,match.rewardName,y)
@@ -483,7 +519,7 @@ local function RenderBiSTooltip(sourceTooltip,itemID,builtInEntries,customEntrie
 
  if #customEntries>0 then
   if #builtInEntries>0 then y=AddPanelDivider(panel,y,{0.32,0.57,0.78,0.78}) end
-  y=y+AddPanelText(panel,"CUSTOM LISTS","GameFontNormal",{0.40,0.73,1},PANEL_PADDING,y,PANEL_INNER_WIDTH,"LEFT",18)
+  y=y+AddPanelText(panel,"CUSTOM LISTS","GameFontNormal",{0.40,0.73,1},PANEL_PADDING,y,panel.__fbisInnerWidth,"LEFT",18)
   y=AddPanelDivider(panel,y,{0.32,0.57,0.78,0.78})
   for _,membership in ipairs(customEntries) do
    y=AddCustomListEntry(panel,membership,y)
@@ -493,6 +529,8 @@ local function RenderBiSTooltip(sourceTooltip,itemID,builtInEntries,customEntrie
  panel:SetHeight(y+PANEL_PADDING)
  activeSourceTooltip=sourceTooltip
  activeItemID=itemID
+ activeBuiltInEntries=builtInEntries
+ activeCustomEntries=customEntries
  RefreshBiSTooltipPosition()
 end
 
