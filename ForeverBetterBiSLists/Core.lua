@@ -876,7 +876,7 @@ end
 local function InitDB(db)
  db.alerts=type(db.alerts)=="table" and db.alerts or {}
  local a=db.alerts
- if a.enabled==nil then a.enabled=false end
+ if a.enabled==nil then a.enabled=true end
  if a.drops==nil then a.drops=true end
  if a.questRewards==nil then a.questRewards=true end
  if a.visual==nil then a.visual=true end
