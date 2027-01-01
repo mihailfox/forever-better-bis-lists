@@ -404,11 +404,15 @@ local function ShouldShowBiSEntry(entry)
 end
 
 local function AddBiSEntry(panel,entry,rewardName,y)
+ local classKey=entry.spec and entry.spec.class
+ local className=ns.CLASS_NAMES[classKey] or classKey or "Unknown class"
  local specName=entry.spec and entry.spec.name or "Unknown specialization"
  local slotName=entry.slot and entry.slot.label or "Unassigned slot"
  local rank=TooltipText(entry.rank or "Recommended")
  local position=type(entry.pos)=="number" and ("#"..entry.pos.."  ") or ""
- local left=TooltipText(specName).."  ·  "..TooltipText(slotName)
+ -- Include the class on every row so items shared by selected classes/specs
+ -- remain attributable when several notification targets are enabled.
+ local left=TooltipText(className).."  ·  "..TooltipText(specName).."  ·  "..TooltipText(slotName)
  local red,green,blue=HexColor(TooltipColor())
 
  y=AddPanelDoubleLine(
