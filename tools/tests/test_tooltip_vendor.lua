@@ -112,6 +112,27 @@ GameTooltip = newFrame("GameTooltip")
 ItemRefTooltip = newFrame("ItemRefTooltip")
 MerchantFrame = { selectedTab = 1 }
 
+function GameTooltip:SetMerchantItem(slot)
+    self.lastMerchantSlot = slot
+    self:Show()
+end
+
+function GameTooltip:SetBuybackItem(slot)
+    self.lastBuybackSlot = slot
+    self:Show()
+end
+
+local merchantTooltipDataRequested = false
+C_TooltipInfo = {
+    GetMerchantItem = function(slot)
+        assert(slot == 1, "merchant tooltip data should use the hovered merchant slot")
+        merchantTooltipDataRequested = true
+        return {
+            hyperlink = "|Hitem:12345::::::::60:::::|h[Vendor BiS Item]|h",
+        }
+    end,
+}
+
 local postCall
 local merchantPostHook
 TooltipDataProcessor = {
@@ -123,9 +144,21 @@ TooltipDataProcessor = {
 }
 Enum = { TooltipDataType = { Item = 0 } }
 
-hooksecurefunc = function(functionName, callback)
-    assert(functionName == "MerchantItemButton_OnEnter")
-    merchantPostHook = callback
+hooksecurefunc = function(target, methodName, callback)
+    if type(target) == "string" then
+        assert(target == "MerchantItemButton_OnEnter")
+        merchantPostHook = methodName
+        return
+    end
+
+    assert(target == GameTooltip, "tooltip method hooks should target GameTooltip")
+    local original = target[methodName]
+    assert(type(original) == "function", "missing tooltip method " .. tostring(methodName))
+    target[methodName] = function(self, ...)
+        local results = { original(self, ...) }
+        callback(self, ...)
+        return unpack(results)
+    end
 end
 
 UnitFactionGroup = function() return "Alliance" end
@@ -194,7 +227,7 @@ assert(type(merchantPostHook) ~= "function",
 
 MerchantItemButton_OnEnter = function(button)
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-    GameTooltip:Show()
+    GameTooltip:SetMerchantItem(button:GetID())
 end
 
 local merchantEventFrame
@@ -220,6 +253,10 @@ local panel = createdFrames[#createdFrames]
 assert(panel and panel.parent == UIParent, "BiS side panel should be created")
 assert(panel:IsShown(),
     "hovering a matching merchant item should display the BiS tooltip panel")
+assert(merchantTooltipDataRequested,
+    "vendor tooltip hook should request C_TooltipInfo.GetMerchantItem data")
+assert(GameTooltip.lastMerchantSlot == 1,
+    "merchant tooltip setter should receive the selected vendor slot")
 
 -- Some tooltip data sources provide only a hyperlink, not data.id.
 GameTooltip:Hide()
