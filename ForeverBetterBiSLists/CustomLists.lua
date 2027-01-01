@@ -348,22 +348,13 @@ local ALWAYS_AVAILABLE_SLOT_KEYS = {
     rings = true, trinkets = true,
 }
 
-local ONE_HAND_WEAPON_KEYS = {
+local MAIN_HAND_WEAPON_KEYS = {
     "one_hand_axes", "one_hand_maces", "one_hand_swords", "daggers", "fist_weapons",
-}
-local NON_DAGGER_ONE_HAND_WEAPON_KEYS = {
-    "one_hand_axes", "one_hand_maces", "one_hand_swords", "fist_weapons",
 }
 local TWO_HAND_WEAPON_KEYS = {
     "two_hand_axes", "two_hand_maces", "two_hand_swords", "polearms", "staves",
 }
 local RANGED_WEAPON_KEYS = { "bows", "crossbows", "guns", "thrown" }
-local ALL_WEAPON_KEYS = {
-    "bows", "crossbows", "daggers", "fist_weapons", "guns",
-    "one_hand_axes", "one_hand_maces", "one_hand_swords",
-    "polearms", "staves", "thrown",
-    "two_hand_axes", "two_hand_maces", "two_hand_swords", "wands",
-}
 
 local function weaponGroupSupported(profile, weaponKeys)
     if not profile or type(profile.weapons) ~= "table" then return false end
@@ -377,33 +368,28 @@ local function weaponGroupSupported(profile, weaponKeys)
     return false
 end
 
+local function offhandSupported(profile)
+    if not profile then return false end
+    if weaponGroupSupported(profile, MAIN_HAND_WEAPON_KEYS) then return true end
+
+    local shield = profile.offhand and profile.offhand.shield
+    local holdable = profile.offhand and profile.offhand.holdable
+    local shieldStatus = type(shield) == "table" and shield.status or shield
+    local holdableStatus = type(holdable) == "table" and holdable.status or holdable
+    return (shieldStatus and shieldStatus ~= "unsupported")
+        or (holdableStatus and holdableStatus ~= "unsupported") or false
+end
+
 local function slotAvailableForProfile(slotKey, profile)
     if ALWAYS_AVAILABLE_SLOT_KEYS[slotKey] then return true end
     if not profile then return false end
 
-    if slotKey == "weapon" then
-        return weaponGroupSupported(profile, ALL_WEAPON_KEYS)
-    elseif slotKey == "main_hand" or slotKey == "one_hand" then
-        return weaponGroupSupported(profile, ONE_HAND_WEAPON_KEYS)
-    elseif slotKey == "main_hand_no_dagger" then
-        return weaponGroupSupported(profile, NON_DAGGER_ONE_HAND_WEAPON_KEYS)
-    elseif slotKey == "main_hand_dagger" then
-        return weaponGroupSupported(profile, { "daggers" })
+    if slotKey == "main_hand" then
+        return weaponGroupSupported(profile, MAIN_HAND_WEAPON_KEYS)
     elseif slotKey == "two_hand" then
         return weaponGroupSupported(profile, TWO_HAND_WEAPON_KEYS)
     elseif slotKey == "off_hand" then
-        local oneHandWeapon = weaponGroupSupported(profile, ONE_HAND_WEAPON_KEYS)
-        local shield = profile.offhand and profile.offhand.shield
-        local holdable = profile.offhand and profile.offhand.holdable
-        local shieldStatus = type(shield) == "table" and shield.status or shield
-        local holdableStatus = type(holdable) == "table" and holdable.status or holdable
-        return oneHandWeapon
-            or (shieldStatus and shieldStatus ~= "unsupported")
-            or (holdableStatus and holdableStatus ~= "unsupported")
-    elseif slotKey == "shield" then
-        local shield = profile.offhand and profile.offhand.shield
-        local status = type(shield) == "table" and shield.status or shield
-        return status ~= nil and status ~= "unsupported" and status ~= "unknown"
+        return offhandSupported(profile)
     elseif slotKey == "ranged" then
         return weaponGroupSupported(profile, RANGED_WEAPON_KEYS)
     elseif slotKey == "wand" then
@@ -412,9 +398,6 @@ local function slotAvailableForProfile(slotKey, profile)
         return profile.relic ~= nil and profile.relic.key == slotKey
             and profile.relic.status ~= "unsupported"
     end
-
-    -- The generic Relic option is intentionally hidden. Classes with relics get
-    -- their actual class-specific item type (Libram, Idol or Totem) instead.
     return false
 end
 
@@ -564,7 +547,7 @@ function M.AddItem(id, input, note, slot)
     for _, entry in ipairs(list.items) do
         if entry.itemID == itemID then return nil, "item is already in this list" end
     end
-    local slotKey = normalizeSlot(slot) or "unassigned"
+    local slotKey = normalizeSlot(slot, list.class, itemID) or "unassigned"
     note = normalizedNote(note)
     local entry = { itemID = itemID, slot = slotKey, note = note ~= "" and note or nil }
     list.items[#list.items + 1] = entry
@@ -577,7 +560,7 @@ function M.SetItemSlot(id, input, slot)
     if not list then return false, "list not found" end
     local itemID, err = M.ParseItemID(input)
     if not itemID then return false, err end
-    local slotKey = normalizeSlot(slot)
+    local slotKey = normalizeSlot(slot, list.class, itemID)
     if not slotKey or slotKey == "unassigned" then return false, "select a valid equipment slot" end
     for _, entry in ipairs(list.items) do
         if entry.itemID == itemID then
@@ -999,7 +982,10 @@ local function parsePayload(payload, legacyMagic, hasSlot)
             local itemID, slotKey, encodedNote
             if hasSlot then
                 itemID, slotKey, encodedNote = field:match("^I:(%d+):([a-z0-9_]+):(.*)$")
-                if not slotKey or not normalizeSlot(slotKey) then return nil, "invalid equipment slot in export" end
+                itemID = tonumber(itemID)
+                local normalizedSlot = slotKey and normalizeSlot(slotKey, parsed.class, itemID)
+                if not normalizedSlot then return nil, "invalid equipment slot in export" end
+                slotKey = normalizedSlot
             else
                 itemID, encodedNote = field:match("^I:(%d+):(.*)$")
                 slotKey = "unassigned"
@@ -1138,13 +1124,25 @@ end
 
 -- Returns true/false when compatibility is known, or nil while item metadata is
 -- unavailable/incomplete. The UI must not add an unverified item.
-function M.ItemMatchesSlot(input, slot)
+local function classAllowsItem(metadata, class, faction)
+    if not class or not ns.ClassProfiles then return true end
+    local status = ns.ClassProfiles.EvaluateItem(class, faction, metadata)
+    if status == "unsupported" then
+        return false, "item type is not supported by this class"
+    end
+    return true
+end
+
+function M.ItemMatchesSlot(input, slot, class, faction)
     local itemID, parseError = M.ParseItemID(input)
     if not itemID then return false, parseError end
 
-    local slotKey = normalizeSlot(slot)
+    local slotKey = normalizeSlot(slot, class, itemID)
     if not slotKey or slotKey == "unassigned" then
         return false, "choose a valid equipment slot"
+    end
+    if class and not M.IsSlotAvailableForClass(slotKey, class, faction) then
+        return false, "this equipment slot is not available for the selected class"
     end
 
     local metadata = readItemMetadata(itemID)
@@ -1161,10 +1159,8 @@ function M.ItemMatchesSlot(input, slot)
     end
 
     local allowedInventory = containsValue(definition.inv, inventorySlot)
-    if slotKey == "one_hand" and inventorySlot == 17 then
-        allowedInventory = equipLoc == "INVTYPE_WEAPONOFFHAND"
-    elseif slotKey == "off_hand" and equipLoc == "INVTYPE_WEAPON" then
-        -- INVTYPE_WEAPON is usable in either hand even though the game reports 16.
+    if slotKey == "off_hand" and equipLoc == "INVTYPE_WEAPON" then
+        -- Generic one-hand weapons may be equipped in either hand.
         allowedInventory = true
     end
     if not allowedInventory then
@@ -1172,61 +1168,52 @@ function M.ItemMatchesSlot(input, slot)
     end
 
     local itemType = tostring(metadata.itemType or ""):lower()
-    if slotKey == "weapon" or slotKey == "main_hand"
-        or slotKey == "main_hand_no_dagger" or slotKey == "main_hand_dagger"
-        or slotKey == "one_hand" or slotKey == "two_hand" then
-        if itemType == "" then return nil, "item type is unavailable" end
-        if itemType ~= "weapon" then return false, "item is not a weapon" end
+    local requiresWeapon = slotKey == "main_hand" or slotKey == "two_hand"
+        or slotKey == "ranged" or slotKey == "wand"
+    if requiresWeapon and itemType == "" then
+        return nil, "item type is unavailable"
+    end
+    if requiresWeapon and itemType ~= "weapon" then
+        return false, "item is not a weapon"
     end
 
+    local compatible
     if slotKey == "main_hand" then
-        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
-    elseif slotKey == "main_hand_dagger" then
-        if not hasSubtype(metadata, "dagger") then
-            if tostring(metadata.itemSubType or "") == "" then
-                return nil, "weapon subtype is unavailable"
-            end
-            return false, "item is not a dagger"
-        end
-        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
-    elseif slotKey == "main_hand_no_dagger" then
-        if tostring(metadata.itemSubType or "") == "" then
-            return nil, "weapon subtype is unavailable"
-        end
-        if hasSubtype(metadata, "dagger") then return false, "daggers are excluded from this slot" end
-        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
-    elseif slotKey == "one_hand" then
-        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
-            or equipLoc == "INVTYPE_WEAPONOFFHAND"
+        compatible = equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
     elseif slotKey == "two_hand" then
-        return equipLoc == "INVTYPE_2HWEAPON"
+        compatible = equipLoc == "INVTYPE_2HWEAPON"
     elseif slotKey == "off_hand" then
-        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND"
-            or equipLoc == "INVTYPE_HOLDABLE"
-    elseif slotKey == "shield" then
-        return equipLoc == "INVTYPE_SHIELD"
+        compatible = equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND"
+            or equipLoc == "INVTYPE_SHIELD" or equipLoc == "INVTYPE_HOLDABLE"
+    elseif slotKey == "ranged" then
+        if hasSubtype(metadata, "wand") then
+            return false, "wands use the Wand slot"
+        end
+        compatible = equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT"
+            or equipLoc == "INVTYPE_THROWN"
     elseif slotKey == "wand" then
         if tostring(metadata.itemSubType or "") == "" then
             return nil, "weapon subtype is unavailable"
         end
-        return hasSubtype(metadata, "wand")
+        compatible = equipLoc == "INVTYPE_RANGEDRIGHT" and hasSubtype(metadata, "wand")
     elseif slotKey == "libram" or slotKey == "idol" or slotKey == "totem" then
         if tostring(metadata.itemSubType or "") == "" then
             return nil, "relic subtype is unavailable"
         end
-        return hasSubtype(metadata, slotKey)
-    elseif slotKey == "relic" then
-        return equipLoc == "INVTYPE_RELIC"
-    elseif slotKey == "ranged" then
-        if hasSubtype(metadata, "wand") then return false, "wands use the Wand slot" end
-        return equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT"
-            or equipLoc == "INVTYPE_THROWN"
+        compatible = equipLoc == "INVTYPE_RELIC" and hasSubtype(metadata, slotKey)
+    else
+        compatible = true
     end
 
+    if not compatible then
+        return false, "item is not compatible with " .. M.GetSlotLabel(slotKey)
+    end
+
+    local classCompatible, classError = classAllowsItem(metadata, class, faction)
+    if not classCompatible then return false, classError end
     return true
 end
-
-function M.SearchItems(query, limit, slot)
+function M.SearchItems(query, limit, slot, class, faction)
     query = trim(query)
     if query == "" then return {}, "enter an item ID or at least two characters of an item name" end
 
@@ -1235,7 +1222,7 @@ function M.SearchItems(query, limit, slot)
 
     local slotKey
     if slot ~= nil then
-        slotKey = normalizeSlot(slot)
+        slotKey = normalizeSlot(slot, class)
         if not slotKey or slotKey == "unassigned" then
             return {}, "choose a valid equipment slot before searching"
         end
@@ -1258,7 +1245,7 @@ function M.SearchItems(query, limit, slot)
         if exact or directID or position then
             local slotMatch
             if slotKey then
-                slotMatch = M.ItemMatchesSlot(itemID, slotKey)
+                slotMatch = M.ItemMatchesSlot(itemID, slotKey, class, faction)
                 if slotMatch == false then return end
             end
             local result = {
