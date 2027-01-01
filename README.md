@@ -42,7 +42,7 @@ Each BiS row identifies the **class, specialization/build and equipment slot** o
 
 Custom-list rows show the list name and equipment position, with the class/faction target and any note or turn-in reward beneath it. BiS rows use the selected highlight color; custom-list matches retain their blue accent.
 
-The panel appears beside the main item tooltip or item-reference tooltip, moves to the other side when there is insufficient screen space, and closes with its source tooltip. Comparison tooltips are intentionally excluded to avoid duplicate panels.
+The panel appears beside the main item tooltip or item-reference tooltip and closes with its source tooltip. During equipped-item comparisons, it avoids visible comparison tooltips by moving to the opposite side when space permits; it temporarily hides when neither side is clear, then returns when the comparison closes.
 
 Turn-in items and tokens are also matched to the BiS items they produce, so the panel identifies the recommended reward rather than leaving the source item unmarked.
 
