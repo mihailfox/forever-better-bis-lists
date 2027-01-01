@@ -141,10 +141,8 @@ GetBuybackItemLink = function()
     return "|Hitem:99999::::::::60:::::|h[Buyback Item]|h"
 end
 
-MerchantItemButton_OnEnter = function(button)
-    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-    GameTooltip:Show()
-end
+-- Simulate the merchant UI loading after PLAYER_LOGIN.
+MerchantItemButton_OnEnter = nil
 
 SlashCmdList = {}
 ForeverBetterBiSListsDB = {}
@@ -191,8 +189,26 @@ for _, frame in ipairs(createdFrames) do
     end
 end
 
+assert(type(merchantPostHook) ~= "function",
+    "merchant hook should wait when the vendor UI is not loaded yet")
+
+MerchantItemButton_OnEnter = function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    GameTooltip:Show()
+end
+
+local merchantEventFrame
+for _, frame in ipairs(createdFrames) do
+    if frame.events.MERCHANT_SHOW then
+        merchantEventFrame = frame
+        break
+    end
+end
+assert(merchantEventFrame and type(merchantEventFrame.scripts.OnEvent) == "function",
+    "merchant show event should be registered to handle lazy-loaded vendor UI")
+merchantEventFrame.scripts.OnEvent(merchantEventFrame, "MERCHANT_SHOW")
 assert(type(merchantPostHook) == "function",
-    "vendor item OnEnter should be hooked as a fallback")
+    "vendor item OnEnter should be hooked when the merchant opens")
 
 local vendorButton = {
     GetID = function() return 1 end,
