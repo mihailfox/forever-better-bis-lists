@@ -705,6 +705,24 @@ local function HandleItemTooltip(tooltip,data)
 end
 
 local merchantTooltipSettersHooked={}
+local compareItemFunctionHooked=false
+
+local function HookGameTooltipComparison()
+ if compareItemFunctionHooked or type(hooksecurefunc)~="function"
+    or type(GameTooltip_ShowCompareItem)~="function" then
+  return
+ end
+
+ -- MerchantItemButton_OnEnter calls this immediately after SetMerchantItem.
+ -- Reposition after Blizzard has created and anchored the equipped-item
+ -- comparison frames, rather than relying solely on their OnShow timing.
+ local ok=pcall(hooksecurefunc,"GameTooltip_ShowCompareItem",function(tooltip)
+  if not tooltip or tooltip==GameTooltip then
+   RefreshBiSTooltipPosition()
+  end
+ end)
+ if ok then compareItemFunctionHooked=true end
+end
 
 local function MerchantTooltipData(slot,isBuyback)
  local data
@@ -805,6 +823,7 @@ local function RegisterMerchantTooltipEvents()
  frame:SetScript("OnEvent",function()
   HookMerchantTooltipSetters()
   HookMerchantItemTooltip()
+  HookGameTooltipComparison()
  end)
 end
 
@@ -813,6 +832,7 @@ local function HookTooltips()
  -- for vendor and buyback rows, even when no Item post-call is dispatched.
  HookMerchantTooltipSetters()
  HookMerchantItemTooltip()
+ HookGameTooltipComparison()
  RegisterMerchantTooltipEvents()
 
  if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
