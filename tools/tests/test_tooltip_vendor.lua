@@ -294,11 +294,12 @@ assert(panel:IsShown(),
     "BiS panel must remain visible when equipped-item comparisons block both sides")
 local currentPoint = panel.point
 assert(currentPoint and currentPoint[1] == "TOPLEFT"
-    and currentPoint[3] == GameTooltip and currentPoint[4] == "BOTTOMLEFT",
+    and currentPoint[2] == GameTooltip and currentPoint[3] == "BOTTOMLEFT"
+    and currentPoint[4] == 0 and currentPoint[5] == -8,
     ("BiS panel should move below source tooltip; point=%s relative=%s relativePoint=%s")
         :format(tostring(currentPoint and currentPoint[1]),
-            tostring(currentPoint and currentPoint[3] == GameTooltip),
-            tostring(currentPoint and currentPoint[4])))
+            tostring(currentPoint and currentPoint[2] == GameTooltip),
+            tostring(currentPoint and currentPoint[3])))
 
 -- Some tooltip data sources provide only a hyperlink, not data.id.
 GameTooltip:Hide()
