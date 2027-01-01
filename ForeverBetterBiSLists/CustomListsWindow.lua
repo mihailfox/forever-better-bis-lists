@@ -4,7 +4,7 @@
 local ADDON, ns = ...
 local FRAME_NAME = "ForeverBetterBiSListsCustomWindow"
 local WIDTH, HEIGHT = 960, 710
-local LIST_ROWS, ITEM_ROWS = 11, 10
+local LIST_ROWS, ITEM_ROWS = 11, 12
 local LIST_ROW_H, ITEM_ROW_H = 28, 31
 local GOLD = { 1, 0.82, 0.42 }
 
@@ -958,10 +958,10 @@ local function Create()
     frame.listScrollHint:SetPoint("TOPLEFT", 12, -360)
 
     local nameLabel = Text(left, "LIST NAME", "GameFontNormalSmall")
-    nameLabel:SetPoint("TOPLEFT", 14, -376)
+    nameLabel:SetPoint("TOPLEFT", 14, -430)
     nameLabel:SetTextColor(0.72, 0.72, 0.74)
     frame.nameEdit = EditBox(left, 198, 24)
-    frame.nameEdit:SetPoint("TOPLEFT", 14, -393)
+    frame.nameEdit:SetPoint("TOPLEFT", 14, -447)
     frame.nameEdit:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
         if selectedID then
@@ -981,7 +981,7 @@ local function Create()
         listOffset = math.max(0, #ns.CustomLists.GetAll() - LIST_ROWS)
         SelectList(list.id)
     end)
-    frame.createButton:SetPoint("TOPLEFT", 14, -425)
+    frame.createButton:SetPoint("TOPLEFT", 14, -479)
 
     frame.renameButton = Button(left, "Rename", 96, function()
         if not selectedID then return end
@@ -993,7 +993,7 @@ local function Create()
             SetStatus(err or "Could not rename list.", true)
         end
     end)
-    frame.renameButton:SetPoint("TOPLEFT", 14, -457)
+    frame.renameButton:SetPoint("TOPLEFT", 14, -479)
 
     frame.duplicateButton = Button(left, "Duplicate", 96, function()
         if not selectedID then return end
@@ -1011,7 +1011,7 @@ local function Create()
         listOffset = math.max(0, #ns.CustomLists.GetAll() - LIST_ROWS)
         SelectList(list.id)
     end)
-    frame.duplicateButton:SetPoint("TOPLEFT", frame.renameButton, "TOPRIGHT", 8, 0)
+    frame.duplicateButton:SetPoint("TOPLEFT", 14, -511)
 
     frame.deleteButton = Button(left, "Delete", 96, function()
         if not selectedID then return end
@@ -1031,10 +1031,10 @@ local function Create()
             SetStatus(err or "Could not delete list.", true)
         end
     end)
-    frame.deleteButton:SetPoint("TOPLEFT", 14, -489)
+    frame.deleteButton:SetPoint("TOPLEFT", frame.duplicateButton, "TOPRIGHT", 8, 0)
 
     frame.exportButton = Button(left, "Export", 96, function() OpenTransfer("export") end)
-    frame.exportButton:SetPoint("TOPLEFT", 14, -521)
+    frame.exportButton:SetPoint("TOPLEFT", 14, -543)
     frame.importButton = Button(left, "Import", 96, function() OpenTransfer("import") end)
     frame.importButton:SetPoint("LEFT", frame.exportButton, "RIGHT", 8, 0)
 
