@@ -1673,6 +1673,34 @@ ns.data = {
     [16736] = { 226866 }, -- Belt of Valor
     [16737] = { 226861, 226870 }, -- Gauntlets of Valor
   },
+  slotDefinitions = {
+    { key = "head", label = "Head", inv = { 1 } },
+    { key = "neck", label = "Neck", inv = { 2 } },
+    { key = "shoulders", label = "Shoulders", inv = { 3 } },
+    { key = "back", label = "Back", inv = { 15 } },
+    { key = "chest", label = "Chest", inv = { 5 } },
+    { key = "wrists", label = "Wrists", inv = { 9 } },
+    { key = "hands", label = "Hands", inv = { 10 } },
+    { key = "waist", label = "Waist", inv = { 6 } },
+    { key = "legs", label = "Legs", inv = { 7 } },
+    { key = "feet", label = "Feet", inv = { 8 } },
+    { key = "rings", label = "Rings", inv = { 11, 12 } },
+    { key = "trinkets", label = "Trinkets", inv = { 13, 14 } },
+    { key = "weapon", label = "Weapon", inv = { 16 } },
+    { key = "main_hand", label = "Main Hand", inv = { 16 } },
+    { key = "main_hand_no_dagger", label = "Main Hand (no dagger)", inv = { 16 } },
+    { key = "main_hand_dagger", label = "Main Hand (dagger)", inv = { 16 } },
+    { key = "one_hand", label = "One-Hand", inv = { 16 } },
+    { key = "two_hand", label = "Two-Hand", inv = { 16 } },
+    { key = "off_hand", label = "Off Hand", inv = { 17 } },
+    { key = "shield", label = "Shield", inv = { 17 } },
+    { key = "ranged", label = "Ranged", inv = { 18 } },
+    { key = "wand", label = "Wand", inv = { 18 } },
+    { key = "libram", label = "Libram", inv = { 18 } },
+    { key = "idol", label = "Idol", inv = { 18 } },
+    { key = "totem", label = "Totem", inv = { 18 } },
+    { key = "relic", label = "Relic", inv = { 18 } },
+  },
   specs = {
     { class = "WARRIOR", key = "warrior-arms", name = "Arms", url = "https://www.wowhead.com/forever/guide/classes/warrior/arms/bis-gear", modified = "2026-12-18", slots = {
       { label = "Head", inv = { 1 }, rows = {

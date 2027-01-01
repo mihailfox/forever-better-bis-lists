@@ -261,7 +261,8 @@ local function AddLines(tooltip,data)
   local listName=tostring(membership.name or "Custom list"):gsub("|","||")
   local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
   if membership.faction and membership.faction~="" then className=className.." / "..membership.faction end
-  local line=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
+  local slotLabel=ns.CustomLists and ns.CustomLists.GetSlotLabel(membership.slot) or "Unassigned"
+  local line=("|cff66bbffCustom List|r: %s (%s) - %s"):format(listName,className,slotLabel)
   if membership.resultName then
    line=line.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
   end
@@ -299,7 +300,8 @@ local function AlertMatches(id)
   local listName=tostring(membership.name or "Custom list"):gsub("|","||")
   local className=ns.CLASS_NAMES[membership.class] or membership.class or "Unknown"
   if membership.faction and membership.faction~="" then className=className.." / "..membership.faction end
-  local label=("|cff66bbffCustom List|r: %s (%s)"):format(listName,className)
+  local slotLabel=ns.CustomLists and ns.CustomLists.GetSlotLabel(membership.slot) or "Unassigned"
+  local label=("|cff66bbffCustom List|r: %s (%s) - %s"):format(listName,className,slotLabel)
   if membership.resultName then
    label=label.." (turn-in for "..tostring(membership.resultName):gsub("|","||")..")"
   end

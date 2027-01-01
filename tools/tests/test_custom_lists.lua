@@ -220,7 +220,13 @@ check(lists.Initialize(db) == true, "neutral legacy list migration should initia
 check(lists.GetList("legacy-skyborne").faction == "Horde"
     and lists.GetList("legacy-skyborne").race == nil,
     "legacy Skyborne lists should inherit the active character faction")
-check(db.customLists.schemaVersion == 2, "custom list schema should be upgraded to v2")
+check(db.customLists.schemaVersion == 3, "custom list schema should be upgraded to v3")
+check(db.customLists.byID["custom-000001"].items[1].slot == "unassigned",
+    "legacy items without slot data should migrate to Unassigned")
+check(lists.GetSlotLabel("head") == "Head" and lists.GetSlotLabel("rings") == "Rings",
+    "slot definitions should match the generated Wowhead labels")
+check(lists.GetSlotLabel("totem") == "Totem" and lists.GetSlotLabel("relic") == "Relic",
+    "class-specific relic slots should be available")
 
 local created, err = lists.CreateList("Raid Utility", "DRUID")
 check(created ~= nil, "list creation failed: " .. tostring(err))
@@ -254,9 +260,17 @@ check(utf8NamedList.name == string.rep("x", 46) .. "ș",
 
 local added = lists.AddItem(created.id,
     "|cffa335ee|Hitem:22397::::::::60:::::|h[Idol of Rejuvenation]|h|r",
-    "  healing set  ")
-check(added and added.itemID == 22397 and added.note == "healing set",
-    "hyperlink item parsing or note normalization failed")
+    "  healing set  ", "idol")
+check(added and added.itemID == 22397 and added.note == "healing set" and added.slot == "idol",
+    "hyperlink parsing, item slot assignment or note normalization failed")
+check(lists.SetItemSlot(created.id, 22397, "head") == true,
+    "item slot should be editable after insertion")
+check(lists.GetList(created.id).items[1].slot == "head",
+    "item slot change was not persisted")
+check(lists.SetItemSlot(created.id, 22397, "invalid-slot") == false,
+    "invalid equipment slot must be rejected")
+check(lists.SetItemSlot(created.id, 22397, "idol") == true,
+    "item slot should be editable back to the class relic slot")
 check(lists.AddItem(created.id, 22397) == nil, "duplicate items in one list must be rejected")
 check(lists.AddItem(created.id, "not an item") == nil, "invalid item input must be rejected")
 check(lists.AddItem(created.id, "22400") ~= nil, "numeric item ID strings should be accepted")
@@ -291,8 +305,9 @@ check(selectedIndex[22397] and #selectedIndex[22397] == 2,
 check(selectedIndex[22397][1].class == "DRUID" and selectedIndex[22397][2].class == "DRUID",
     "custom item index should retain the class profile for each membership")
 check(selectedIndex[22397][1].faction == "Alliance"
-    and selectedIndex[22397][1].note == "Updated note",
-    "selected index should retain faction and note context")
+    and selectedIndex[22397][1].note == "Updated note"
+    and selectedIndex[22397][1].slot == "idol",
+    "selected index should retain faction, slot and note context")
 check(selectedIndex[100] and #selectedIndex[100] == 1,
     "custom item index should include items from legacy selected lists")
 check(selectedIndex[22400] == nil,
@@ -330,6 +345,15 @@ check(callbackError == nil, "successful metadata resolution should not return an
 check(lists.Initialize(db) == true, "reinitialization failed")
 check(lists.GetList("custom-000001") ~= nil, "existing list did not survive reinitialization")
 check(lists.GetList(copied.id) ~= nil, "duplicated list did not survive reinitialization")
+check(lists.GetList(copied.id).items[1].slot == "idol",
+    "duplicated list should preserve item slot assignments")
+local browseSpec = assert(lists.GetBrowseSpec(copied.id))
+check(browseSpec.custom == true and browseSpec.name == copied.name
+    and browseSpec.class == "DRUID" and browseSpec.faction == "Alliance",
+    "custom list browse adapter should preserve the list profile")
+check(#browseSpec.slots == 1 and browseSpec.slots[1].label == "Idol"
+    and browseSpec.slots[1].list[1].id == 22397,
+    "browse adapter should group items into the assigned Wowhead-style slot")
 
 -- Search supports direct IDs and partial item names from the bundled guide index
 -- and metadata already cached by the game client.
@@ -370,8 +394,8 @@ check(lists.SetItemNote(copied.id, 22397, "note | with: delimiters and 100% valu
 local exported, exportError = lists.ExportList(copied.id)
 check(type(exported) == "string" and exportError == nil,
     "custom list should export to a portable text string")
-check(exported:match("^FBISL:2:%x%x%x%x%x%x%x%x:[A-Za-z0-9+/=]+$") ~= nil,
-    "new exports should use the versioned Base64 plus checksum format")
+check(exported:match("^FBISL:3:%x%x%x%x%x%x%x%x:[A-Za-z0-9+/=]+$") ~= nil,
+    "new exports should use the slot-aware Base64 plus checksum format")
 
 local parsedExport, parseError = lists.ParseExport(exported)
 check(parsedExport ~= nil and parseError == nil,
@@ -379,11 +403,12 @@ check(parsedExport ~= nil and parseError == nil,
 check(parsedExport.name == "Raid Utility Copy" and parsedExport.class == "DRUID"
     and parsedExport.faction == "Alliance",
     "portable export should preserve list name, class and faction")
-check(parsedExport.items[1].note == "note | with: delimiters and 100% value – ș",
-    "portable export should preserve delimiters, percent signs and UTF-8 text")
+check(parsedExport.items[1].note == "note | with: delimiters and 100% value – ș"
+    and parsedExport.items[1].slot == "idol",
+    "portable export should preserve slot, delimiters, percent signs and UTF-8 text")
 
 -- Wrapped Base64 remains pasteable in clients/editors that insert line breaks.
-local header, checksumValue, encodedBody = exported:match("^(FBISL:2:)(%x%x%x%x%x%x%x%x):(.*)$")
+local header, checksumValue, encodedBody = exported:match("^(FBISL:3:)(%x%x%x%x%x%x%x%x):(.*)$")
 local wrappedExport = header .. checksumValue .. ":" .. encodedBody:sub(1, 24)
     .. "\n" .. encodedBody:sub(25)
 check(lists.ParseExport(wrappedExport) ~= nil,
@@ -408,18 +433,29 @@ check(imported.name == "Raid Utility Copy (Imported)" and imported.class == "DRU
     and imported.faction == "Alliance" and #imported.items == 1,
     "import should create a non-overwriting copy with the original profile")
 check(imported.items[1].itemID == 22397
-    and imported.items[1].note == "note | with: delimiters and 100% value – ș",
-    "import should preserve item IDs and notes")
+    and imported.items[1].note == "note | with: delimiters and 100% value – ș"
+    and imported.items[1].slot == "idol",
+    "import should preserve item IDs, equipment slots and notes")
 local importedAgain = assert(lists.ImportList(exported))
 check(importedAgain.name == "Raid Utility Copy (Imported 2)",
     "repeated imports should generate unique names instead of overwriting lists")
+
+-- FBISL:2 used checksummed Base64 but did not encode equipment slots.
+local legacyV2 = "FBISL:2:f8bd124a:" ..
+    "TjpQcmV2aW91cyBGb3JtYXR8QzpEUlVJRHxGOkFsbGlhbmNlfEk6MjIzOTc6b2xkIG5vdGU="
+local legacyV2Parsed, legacyV2Error = lists.ParseExport(legacyV2)
+check(legacyV2Parsed ~= nil and legacyV2Error == nil
+    and legacyV2Parsed.items[1].slot == "unassigned"
+    and legacyV2Parsed.items[1].note == "old note",
+    "previous FBISL:2 exports should remain importable as Unassigned items")
 
 -- Continue accepting the previous plain-text FBISL:1 format.
 local legacyExport = "FBISL:1|N:Legacy List|C:DRUID|F:Alliance|I:22397:legacy note"
 local legacyParsed, legacyError = lists.ParseExport(legacyExport)
 check(legacyParsed ~= nil and legacyError == nil and legacyParsed.name == "Legacy List"
-    and legacyParsed.items[1].note == "legacy note",
-    "legacy FBISL:1 exports should remain importable")
+    and legacyParsed.items[1].note == "legacy note"
+    and legacyParsed.items[1].slot == "unassigned",
+    "legacy FBISL:1 exports should remain importable as Unassigned items")
 check(lists.ParseExport(
     "FBISL:1|N:Duplicate Test|C:DRUID|F:Alliance|I:22397:|I:22397:duplicate"
 ) == nil, "legacy parser must reject duplicate item IDs")

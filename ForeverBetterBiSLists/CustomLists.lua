@@ -4,7 +4,7 @@
 local ADDON, ns = ...
 local M = {}
 
-local SCHEMA_VERSION = 2
+local SCHEMA_VERSION = 3
 local MAX_NAME_LENGTH = 48
 local MAX_NOTE_LENGTH = 180
 local store
@@ -29,9 +29,8 @@ local function validClass(class)
 end
 
 local function refreshTargetIndexes()
-    if type(ns.BuildAlertIndex) == "function" then
-        ns.BuildAlertIndex()
-    end
+    if type(ns.BuildAlertIndex) == "function" then ns.BuildAlertIndex() end
+    if type(ns.RefreshCustomListBrowser) == "function" then ns.RefreshCustomListBrowser() end
 end
 
 local function utf8SequenceLength(lead)
@@ -97,10 +96,51 @@ local function uniqueName(name, class, exceptID)
     return true
 end
 
+local FALLBACK_SLOT_DEFINITIONS = {
+    { key = "head", label = "Head", inv = { 1 } }, { key = "neck", label = "Neck", inv = { 2 } },
+    { key = "shoulders", label = "Shoulders", inv = { 3 } }, { key = "back", label = "Back", inv = { 15 } },
+    { key = "chest", label = "Chest", inv = { 5 } }, { key = "wrists", label = "Wrists", inv = { 9 } },
+    { key = "hands", label = "Hands", inv = { 10 } }, { key = "waist", label = "Waist", inv = { 6 } },
+    { key = "legs", label = "Legs", inv = { 7 } }, { key = "feet", label = "Feet", inv = { 8 } },
+    { key = "rings", label = "Rings", inv = { 11, 12 } }, { key = "trinkets", label = "Trinkets", inv = { 13, 14 } },
+    { key = "weapon", label = "Weapon", inv = { 16 } }, { key = "main_hand", label = "Main Hand", inv = { 16 } },
+    { key = "main_hand_no_dagger", label = "Main Hand (no dagger)", inv = { 16 } },
+    { key = "main_hand_dagger", label = "Main Hand (dagger)", inv = { 16 } },
+    { key = "one_hand", label = "One-Hand", inv = { 16 } }, { key = "two_hand", label = "Two-Hand", inv = { 16 } },
+    { key = "off_hand", label = "Off Hand", inv = { 17 } }, { key = "shield", label = "Shield", inv = { 17 } },
+    { key = "ranged", label = "Ranged", inv = { 18 } }, { key = "wand", label = "Wand", inv = { 18 } },
+    { key = "libram", label = "Libram", inv = { 18 } }, { key = "idol", label = "Idol", inv = { 18 } },
+    { key = "totem", label = "Totem", inv = { 18 } }, { key = "relic", label = "Relic", inv = { 18 } },
+}
+
+local function getSlotDefinitions()
+    local definitions = ns.data and ns.data.slotDefinitions
+    if type(definitions) ~= "table" or #definitions == 0 then definitions = FALLBACK_SLOT_DEFINITIONS end
+    local result = {}
+    for _, definition in ipairs(definitions) do
+        if type(definition) == "table" and type(definition.key) == "string" and type(definition.label) == "string" then
+            result[#result + 1] = copy(definition)
+        end
+    end
+    result[#result + 1] = { key = "unassigned", label = "Unassigned", inv = {} }
+    return result
+end
+
+local function getSlotDefinition(key)
+    for _, definition in ipairs(getSlotDefinitions()) do
+        if definition.key == key then return definition end
+    end
+end
+
+local function normalizeSlot(slot)
+    if type(slot) ~= "string" then return nil end
+    local key = trim(slot):lower()
+    return getSlotDefinition(key) and key or nil
+end
+
 local function cleanItems(items)
     local result, seen = {}, {}
     if type(items) ~= "table" then return result end
-
     for _, entry in ipairs(items) do
         if type(entry) == "table" then
             local itemID = tonumber(entry.itemID or entry.id)
@@ -109,6 +149,7 @@ local function cleanItems(items)
                 local note = normalizedNote(entry.note)
                 result[#result + 1] = {
                     itemID = itemID,
+                    slot = normalizeSlot(entry.slot) or "unassigned",
                     note = note ~= "" and note or nil,
                 }
             end
@@ -255,6 +296,58 @@ function M.GetList(id)
     return list and copy(list) or nil
 end
 
+function M.GetSlotDefinitions()
+    return getSlotDefinitions()
+end
+
+function M.GetSlotOptions()
+    local result = {}
+    for _, definition in ipairs(getSlotDefinitions()) do
+        if definition.key ~= "unassigned" then
+            result[#result + 1] = { value = definition.key, label = definition.label }
+        end
+    end
+    return result
+end
+
+function M.GetSlotLabel(slotKey)
+    local definition = getSlotDefinition(slotKey)
+    return definition and definition.label or "Unassigned"
+end
+
+-- Adapter for the main browser's existing class/spec/slot data contract.
+function M.GetBrowseSpec(id)
+    local list = store and store.byID[id]
+    if not list then return nil end
+    local spec = {
+        key = "custom-" .. list.id, name = list.name, class = list.class,
+        faction = list.faction, custom = true, customListID = list.id, slots = {},
+    }
+    for _, definition in ipairs(getSlotDefinitions()) do
+        local slot = {
+            key = definition.key, label = definition.label, inv = copy(definition.inv or {}),
+            list = {}, class = list.class, faction = list.faction, custom = true,
+        }
+        for _, entry in ipairs(list.items) do
+            if (entry.slot or "unassigned") == definition.key then
+                slot.list[#slot.list + 1] = {
+                    id = entry.itemID, pos = #slot.list + 1, rank = "Custom",
+                    note = entry.note, src = "Custom list", spec = spec, slot = slot,
+                }
+            end
+        end
+        if #slot.list > 0 then spec.slots[#spec.slots + 1] = slot end
+    end
+    if #spec.slots == 0 then
+        local empty = getSlotDefinition("unassigned")
+        spec.slots[1] = {
+            key = empty.key, label = empty.label, inv = {}, list = {},
+            class = list.class, faction = list.faction, custom = true,
+        }
+    end
+    return spec
+end
+
 function M.CreateList(name, class, faction)
     if not store then return nil, "custom lists are not initialized" end
     name = normalizedName(name)
@@ -335,23 +428,39 @@ function M.DeleteList(id)
     return true
 end
 
-function M.AddItem(id, input, note)
+function M.AddItem(id, input, note, slot)
     local list = store and store.byID[id]
     if not list then return nil, "list not found" end
     local itemID, err = M.ParseItemID(input)
     if not itemID then return nil, err end
-
     for _, entry in ipairs(list.items) do
-        if entry.itemID == itemID then
-            return nil, "item is already in this list"
-        end
+        if entry.itemID == itemID then return nil, "item is already in this list" end
     end
-
+    local slotKey = normalizeSlot(slot) or "unassigned"
     note = normalizedNote(note)
-    local entry = { itemID = itemID, note = note ~= "" and note or nil }
+    local entry = { itemID = itemID, slot = slotKey, note = note ~= "" and note or nil }
     list.items[#list.items + 1] = entry
     refreshTargetIndexes()
     return copy(entry)
+end
+
+function M.SetItemSlot(id, input, slot)
+    local list = store and store.byID[id]
+    if not list then return false, "list not found" end
+    local itemID, err = M.ParseItemID(input)
+    if not itemID then return false, err end
+    local slotKey = normalizeSlot(slot)
+    if not slotKey or slotKey == "unassigned" then return false, "select a valid equipment slot" end
+    for _, entry in ipairs(list.items) do
+        if entry.itemID == itemID then
+            if entry.slot ~= slotKey then
+                entry.slot = slotKey
+                refreshTargetIndexes()
+            end
+            return true
+        end
+    end
+    return false, "item not found in this list"
 end
 
 function M.RemoveItem(id, input)
@@ -462,6 +571,7 @@ function M.BuildSelectedItemIndex()
                     name = list.name,
                     class = list.class,
                     faction = list.faction,
+                    slot = entry.slot or "unassigned",
                     note = entry.note,
                 }
             end
@@ -617,196 +727,116 @@ end
 -- Portable, non-executable list format.
 -- New exports use Base64 plus an Adler-32 checksum over the decoded UTF-8 payload.
 -- FBISL:1 remains importable for backward compatibility, but has no checksum.
-local EXPORT_MAGIC = "FBISL:2"
+local EXPORT_MAGIC = "FBISL:3"
+local PREVIOUS_EXPORT_MAGIC = "FBISL:2"
 local LEGACY_EXPORT_MAGIC = "FBISL:1"
-local MAX_EXPORT_BYTES = 32768
-local MAX_ENCODED_EXPORT_BYTES = 50000
-local MAX_IMPORT_ITEMS = 500
+local MAX_EXPORT_BYTES, MAX_ENCODED_EXPORT_BYTES, MAX_IMPORT_ITEMS = 32768, 50000, 500
 local BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local BASE64_VALUES = {}
-
-for index = 1, #BASE64_ALPHABET do
-    BASE64_VALUES[BASE64_ALPHABET:sub(index, index)] = index - 1
-end
+for i = 1, #BASE64_ALPHABET do BASE64_VALUES[BASE64_ALPHABET:sub(i, i)] = i - 1 end
 
 local function isValidUTF8(value)
     if type(value) ~= "string" then return false end
-
-    local index = 1
-    while index <= #value do
-        local first = value:byte(index)
-        local second = value:byte(index + 1)
-        local third = value:byte(index + 2)
-        local fourth = value:byte(index + 3)
-
-        if first <= 0x7F then
-            index = index + 1
-        elseif first >= 0xC2 and first <= 0xDF then
-            if not second or second < 0x80 or second > 0xBF then return false end
-            index = index + 2
-        elseif first == 0xE0 then
-            if not second or second < 0xA0 or second > 0xBF
-                or not third or third < 0x80 or third > 0xBF then
-                return false
-            end
-            index = index + 3
-        elseif (first >= 0xE1 and first <= 0xEC) or (first >= 0xEE and first <= 0xEF) then
-            if not second or second < 0x80 or second > 0xBF
-                or not third or third < 0x80 or third > 0xBF then
-                return false
-            end
-            index = index + 3
-        elseif first == 0xED then
-            if not second or second < 0x80 or second > 0x9F
-                or not third or third < 0x80 or third > 0xBF then
-                return false
-            end
-            index = index + 3
-        elseif first == 0xF0 then
-            if not second or second < 0x90 or second > 0xBF
-                or not third or third < 0x80 or third > 0xBF
-                or not fourth or fourth < 0x80 or fourth > 0xBF then
-                return false
-            end
-            index = index + 4
-        elseif first >= 0xF1 and first <= 0xF3 then
-            if not second or second < 0x80 or second > 0xBF
-                or not third or third < 0x80 or third > 0xBF
-                or not fourth or fourth < 0x80 or fourth > 0xBF then
-                return false
-            end
-            index = index + 4
-        elseif first == 0xF4 then
-            if not second or second < 0x80 or second > 0x8F
-                or not third or third < 0x80 or third > 0xBF
-                or not fourth or fourth < 0x80 or fourth > 0xBF then
-                return false
-            end
-            index = index + 4
-        else
-            return false
-        end
+    local i = 1
+    while i <= #value do
+        local a, b = value:byte(i), value:byte(i + 1)
+        local c, d = value:byte(i + 2), value:byte(i + 3)
+        if a <= 0x7F then i = i + 1
+        elseif a >= 0xC2 and a <= 0xDF then
+            if not b or b < 0x80 or b > 0xBF then return false end
+            i = i + 2
+        elseif a == 0xE0 then
+            if not b or b < 0xA0 or b > 0xBF or not c or c < 0x80 or c > 0xBF then return false end
+            i = i + 3
+        elseif (a >= 0xE1 and a <= 0xEC) or (a >= 0xEE and a <= 0xEF) then
+            if not b or b < 0x80 or b > 0xBF or not c or c < 0x80 or c > 0xBF then return false end
+            i = i + 3
+        elseif a == 0xED then
+            if not b or b < 0x80 or b > 0x9F or not c or c < 0x80 or c > 0xBF then return false end
+            i = i + 3
+        elseif a == 0xF0 then
+            if not b or b < 0x90 or b > 0xBF or not c or c < 0x80 or c > 0xBF or not d or d < 0x80 or d > 0xBF then return false end
+            i = i + 4
+        elseif a >= 0xF1 and a <= 0xF3 then
+            if not b or b < 0x80 or b > 0xBF or not c or c < 0x80 or c > 0xBF or not d or d < 0x80 or d > 0xBF then return false end
+            i = i + 4
+        elseif a == 0xF4 then
+            if not b or b < 0x80 or b > 0x8F or not c or c < 0x80 or c > 0xBF or not d or d < 0x80 or d > 0xBF then return false end
+            i = i + 4
+        else return false end
     end
-
     return true
 end
 
 local function encodeField(value)
     local text = tostring(value or "")
-    text = text:gsub("([%%|:])", function(character)
-        return string.format("%%%02X", string.byte(character))
-    end)
-    return (text:gsub("(%c)", function(character)
-        return string.format("%%%02X", string.byte(character))
-    end))
+    text = text:gsub("([%%|:])", function(ch) return string.format("%%%02X", string.byte(ch)) end)
+    return (text:gsub("(%c)", function(ch) return string.format("%%%02X", string.byte(ch)) end))
 end
 
 local function decodeField(value)
     if type(value) ~= "string" then return nil end
     local invalid = value:gsub("%%[%x][%x]", "")
     if invalid:find("%", 1, true) then return nil end
-
-    local decoded = value:gsub("%%(%x%x)", function(hex)
-        return string.char(tonumber(hex, 16))
-    end)
-    if not isValidUTF8(decoded) then return nil end
-    return decoded
+    local decoded = value:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+    return isValidUTF8(decoded) and decoded or nil
 end
 
 local function base64Encode(value)
-    local output = {}
-    for index = 1, #value, 3 do
-        local first = value:byte(index)
-        local second = value:byte(index + 1)
-        local third = value:byte(index + 2)
-
-        local a = math.floor(first / 4)
-        local b = (first % 4) * 16 + math.floor((second or 0) / 16)
-        local c = second and ((second % 16) * 4 + math.floor((third or 0) / 64)) or nil
-        local d = third and (third % 64) or nil
-
-        output[#output + 1] = BASE64_ALPHABET:sub(a + 1, a + 1)
-        output[#output + 1] = BASE64_ALPHABET:sub(b + 1, b + 1)
-        output[#output + 1] = c and BASE64_ALPHABET:sub(c + 1, c + 1) or "="
-        output[#output + 1] = d and BASE64_ALPHABET:sub(d + 1, d + 1) or "="
+    local out = {}
+    for i = 1, #value, 3 do
+        local a, b, c = value:byte(i), value:byte(i + 1), value:byte(i + 2)
+        local x = math.floor(a / 4)
+        local y = (a % 4) * 16 + math.floor((b or 0) / 16)
+        local z = b and ((b % 16) * 4 + math.floor((c or 0) / 64)) or nil
+        local w = c and (c % 64) or nil
+        out[#out + 1] = BASE64_ALPHABET:sub(x + 1, x + 1)
+        out[#out + 1] = BASE64_ALPHABET:sub(y + 1, y + 1)
+        out[#out + 1] = z and BASE64_ALPHABET:sub(z + 1, z + 1) or "="
+        out[#out + 1] = w and BASE64_ALPHABET:sub(w + 1, w + 1) or "="
     end
-    return table.concat(output)
+    return table.concat(out)
 end
 
 local function base64Decode(value)
-    if type(value) ~= "string" or #value == 0 or #value % 4 ~= 0 then
-        return nil, "invalid Base64 length"
+    if type(value) ~= "string" or #value == 0 or #value % 4 ~= 0 then return nil, "invalid Base64 length" end
+    local out = {}
+    for i = 1, #value, 4 do
+        local x, y = value:sub(i, i), value:sub(i + 1, i + 1)
+        local z, w = value:sub(i + 2, i + 2), value:sub(i + 3, i + 3)
+        local a, b = BASE64_VALUES[x], BASE64_VALUES[y]
+        local c = z == "=" and nil or BASE64_VALUES[z]
+        local d = w == "=" and nil or BASE64_VALUES[w]
+        local last = i + 3 == #value
+        if a == nil or b == nil or (z ~= "=" and c == nil) or (w ~= "=" and d == nil) then return nil, "export contains invalid Base64 characters" end
+        if z == "=" and w ~= "=" then return nil, "export contains invalid Base64 padding" end
+        if (z == "=" or w == "=") and not last then return nil, "Base64 padding is only valid at the end of the export" end
+        if z == "=" and b % 16 ~= 0 then return nil, "export contains non-canonical Base64 padding" end
+        if w == "=" and z ~= "=" and c % 4 ~= 0 then return nil, "export contains non-canonical Base64 padding" end
+        out[#out + 1] = string.char(a * 4 + math.floor(b / 16))
+        if z ~= "=" then out[#out + 1] = string.char((b % 16) * 16 + math.floor(c / 4)) end
+        if w ~= "=" then out[#out + 1] = string.char((c % 4) * 64 + d) end
     end
-
-    local output = {}
-    for index = 1, #value, 4 do
-        local firstChar = value:sub(index, index)
-        local secondChar = value:sub(index + 1, index + 1)
-        local thirdChar = value:sub(index + 2, index + 2)
-        local fourthChar = value:sub(index + 3, index + 3)
-
-        local a = BASE64_VALUES[firstChar]
-        local b = BASE64_VALUES[secondChar]
-        local c = thirdChar == "=" and nil or BASE64_VALUES[thirdChar]
-        local d = fourthChar == "=" and nil or BASE64_VALUES[fourthChar]
-        local isLastBlock = index + 3 == #value
-
-        if a == nil or b == nil or (thirdChar ~= "=" and c == nil)
-            or (fourthChar ~= "=" and d == nil) then
-            return nil, "export contains invalid Base64 characters"
-        end
-        if thirdChar == "=" and fourthChar ~= "=" then
-            return nil, "export contains invalid Base64 padding"
-        end
-        if (thirdChar == "=" or fourthChar == "=") and not isLastBlock then
-            return nil, "Base64 padding is only valid at the end of the export"
-        end
-        if thirdChar == "=" and b % 16 ~= 0 then
-            return nil, "export contains non-canonical Base64 padding"
-        end
-        if fourthChar == "=" and thirdChar ~= "=" and c % 4 ~= 0 then
-            return nil, "export contains non-canonical Base64 padding"
-        end
-
-        output[#output + 1] = string.char(a * 4 + math.floor(b / 16))
-        if thirdChar ~= "=" then
-            output[#output + 1] = string.char((b % 16) * 16 + math.floor(c / 4))
-        end
-        if fourthChar ~= "=" then
-            output[#output + 1] = string.char((c % 4) * 64 + d)
-        end
-    end
-
-    return table.concat(output)
+    return table.concat(out)
 end
 
 local function adler32(value)
     local a, b = 1, 0
-    for index = 1, #value do
-        a = (a + value:byte(index)) % 65521
-        b = (b + a) % 65521
-    end
+    for i = 1, #value do a = (a + value:byte(i)) % 65521; b = (b + a) % 65521 end
     return string.format("%04x%04x", b, a)
 end
 
-local function parsePayload(payload, hasLegacyMagic)
+local function parsePayload(payload, legacyMagic, hasSlot)
     local parts = {}
-    for part in payload:gmatch("[^|]+") do
-        parts[#parts + 1] = part
+    for part in payload:gmatch("[^|]+") do parts[#parts + 1] = part end
+    local first = 1
+    if legacyMagic then
+        if parts[1] ~= LEGACY_EXPORT_MAGIC then return nil, "unsupported custom-list format or version" end
+        first = 2
     end
-
-    local firstField = 1
-    if hasLegacyMagic then
-        if parts[1] ~= LEGACY_EXPORT_MAGIC then
-            return nil, "unsupported custom-list format or version"
-        end
-        firstField = 2
-    end
-
-    local parsed = { items = {} }
-    local seenItems = {}
-    for index = firstField, #parts do
-        local field = parts[index]
+    local parsed, seen = { items = {} }, {}
+    for i = first, #parts do
+        local field = parts[i]
         local key, value = field:match("^([NCF]):(.*)$")
         if key == "N" then
             if parsed.name ~= nil then return nil, "duplicate list name field" end
@@ -819,28 +849,25 @@ local function parsePayload(payload, hasLegacyMagic)
             if parsed.faction ~= nil then return nil, "duplicate faction field" end
             parsed.faction = value
         else
-            local itemID, encodedNote = field:match("^I:(%d+):(.*)$")
+            local itemID, slotKey, encodedNote
+            if hasSlot then
+                itemID, slotKey, encodedNote = field:match("^I:(%d+):([a-z0-9_]+):(.*)$")
+                if not slotKey or not normalizeSlot(slotKey) then return nil, "invalid equipment slot in export" end
+            else
+                itemID, encodedNote = field:match("^I:(%d+):(.*)$")
+                slotKey = "unassigned"
+            end
             itemID = tonumber(itemID)
-            if not itemID or itemID <= 0 or itemID ~= math.floor(itemID) then
-                return nil, "invalid item entry in export string"
-            end
-            if seenItems[itemID] then return nil, "export contains duplicate item IDs" end
-            if #parsed.items >= MAX_IMPORT_ITEMS then
-                return nil, "export contains more than 500 items"
-            end
+            if not itemID or itemID <= 0 or itemID ~= math.floor(itemID) then return nil, "invalid item entry in export string" end
+            if seen[itemID] then return nil, "export contains duplicate item IDs" end
+            if #parsed.items >= MAX_IMPORT_ITEMS then return nil, "export contains more than 500 items" end
             local note = decodeField(encodedNote)
             if note == nil then return nil, "invalid encoded item note or UTF-8 text" end
-            if #note > MAX_NOTE_LENGTH then
-                return nil, "an item note exceeds the 180-byte limit"
-            end
-            seenItems[itemID] = true
-            parsed.items[#parsed.items + 1] = {
-                itemID = itemID,
-                note = note ~= "" and note or nil,
-            }
+            if #note > MAX_NOTE_LENGTH then return nil, "an item note exceeds the 180-byte limit" end
+            seen[itemID] = true
+            parsed.items[#parsed.items + 1] = { itemID = itemID, slot = slotKey, note = note ~= "" and note or nil }
         end
     end
-
     if parsed.name == nil then return nil, "export has no list name" end
     parsed.name = normalizedName(parsed.name)
     parsed.faction = ns.ClassProfiles.NormalizeFaction(parsed.faction)
@@ -853,82 +880,41 @@ end
 function M.ExportList(id)
     local list = store and store.byID[id]
     if not list then return nil, "list not found" end
-    if #list.items > MAX_IMPORT_ITEMS then
-        return nil, "list contains more than 500 items and cannot be exported"
-    end
-
-    local parts = {
-        "N:" .. encodeField(list.name),
-        "C:" .. list.class,
-        "F:" .. list.faction,
-    }
+    if #list.items > MAX_IMPORT_ITEMS then return nil, "list contains more than 500 items and cannot be exported" end
+    local parts = { "N:" .. encodeField(list.name), "C:" .. list.class, "F:" .. list.faction }
     for _, entry in ipairs(list.items) do
-        parts[#parts + 1] = ("I:%d:%s"):format(
-            entry.itemID, encodeField(entry.note or "")
-        )
+        parts[#parts + 1] = ("I:%d:%s:%s"):format(entry.itemID, entry.slot or "unassigned", encodeField(entry.note or ""))
     end
-
     local payload = table.concat(parts, "|")
-    if #payload > MAX_EXPORT_BYTES then
-        return nil, "list is too large to export (maximum 32 KB before encoding)"
-    end
-    if not isValidUTF8(payload) then
-        return nil, "list contains invalid UTF-8 text and cannot be exported"
-    end
-
-    local exported = table.concat({
-        EXPORT_MAGIC,
-        adler32(payload),
-        base64Encode(payload),
-    }, ":")
-    if #exported > MAX_ENCODED_EXPORT_BYTES then
-        return nil, "encoded list is too large to export"
-    end
+    if #payload > MAX_EXPORT_BYTES then return nil, "list is too large to export (maximum 32 KB before encoding)" end
+    if not isValidUTF8(payload) then return nil, "list contains invalid UTF-8 text and cannot be exported" end
+    local exported = table.concat({ EXPORT_MAGIC, adler32(payload), base64Encode(payload) }, ":")
+    if #exported > MAX_ENCODED_EXPORT_BYTES then return nil, "encoded list is too large to export" end
     return exported
 end
 
 function M.ParseExport(exported)
-    if type(exported) ~= "string" then
-        return nil, "paste a custom-list export string"
-    end
+    if type(exported) ~= "string" then return nil, "paste a custom-list export string" end
     exported = trim(exported)
     if #exported == 0 then return nil, "export string is empty" end
-    if #exported > MAX_ENCODED_EXPORT_BYTES then
-        return nil, "export string exceeds the 50 KB limit"
-    end
-
-    if exported:sub(1, #EXPORT_MAGIC + 1) == EXPORT_MAGIC .. ":" then
-        local checksumValue, encoded = exported:match("^FBISL:2:([%x]+):([%s%S]+)$")
-        if not checksumValue or not encoded then
-            return nil, "invalid FBISL:2 export header"
-        end
-        if #checksumValue ~= 8 then
-            return nil, "export checksum must contain exactly eight hexadecimal characters"
-        end
-
-        -- Whitespace is ignored in the Base64 body so line-wrapped text can be pasted.
+    if #exported > MAX_ENCODED_EXPORT_BYTES then return nil, "export string exceeds the 50 KB limit" end
+    local version = exported:match("^(FBISL:%d):")
+    if version == EXPORT_MAGIC or version == PREVIOUS_EXPORT_MAGIC then
+        local checksumValue, encoded = exported:match("^FBISL:%d:([%x]+):([%s%S]+)$")
+        if not checksumValue or not encoded then return nil, "invalid " .. version .. " export header" end
+        if #checksumValue ~= 8 then return nil, "export checksum must contain exactly eight hexadecimal characters" end
         encoded = encoded:gsub("%s", "")
         local payload, decodeError = base64Decode(encoded)
         if not payload then return nil, decodeError end
-        if #payload > MAX_EXPORT_BYTES then
-            return nil, "decoded export exceeds the 32 KB payload limit"
-        end
-        if not isValidUTF8(payload) then
-            return nil, "decoded export contains invalid UTF-8 text"
-        end
-        if adler32(payload) ~= checksumValue:lower() then
-            return nil, "export checksum mismatch; the text may be incomplete or altered"
-        end
-        return parsePayload(payload, false)
+        if #payload > MAX_EXPORT_BYTES then return nil, "decoded export exceeds the 32 KB payload limit" end
+        if not isValidUTF8(payload) then return nil, "decoded export contains invalid UTF-8 text" end
+        if adler32(payload) ~= checksumValue:lower() then return nil, "export checksum mismatch; the text may be incomplete or altered" end
+        return parsePayload(payload, false, version == EXPORT_MAGIC)
     end
-
     if exported:sub(1, #LEGACY_EXPORT_MAGIC) == LEGACY_EXPORT_MAGIC then
-        if #exported > MAX_EXPORT_BYTES then
-            return nil, "legacy export exceeds the 32 KB limit"
-        end
-        return parsePayload(exported, true)
+        if #exported > MAX_EXPORT_BYTES then return nil, "legacy export exceeds the 32 KB limit" end
+        return parsePayload(exported, true, false)
     end
-
     return nil, "unsupported custom-list format or version"
 end
 
@@ -936,12 +922,8 @@ function M.ImportList(exported, nameOverride)
     if not store then return nil, "custom lists are not initialized" end
     local parsed, err = M.ParseExport(exported)
     if not parsed then return nil, err end
-
     local name = normalizedName(nameOverride or parsed.name)
     if name == "" then return nil, "list name cannot be empty" end
-
-    -- Never overwrite an existing list. Pick a predictable imported name when
-    -- the source name already exists for the same class.
     local baseName = truncateUTF8(name, MAX_NAME_LENGTH)
     local suffix = " (Imported)"
     if not uniqueName(name, parsed.class) then
@@ -953,10 +935,8 @@ function M.ImportList(exported, nameOverride)
             index = index + 1
         end
     end
-
     local created, createError = M.CreateList(name, parsed.class, parsed.faction)
     if not created then return nil, createError end
-
     local target = store.byID[created.id]
     target.items = cleanItems(parsed.items)
     refreshTargetIndexes()

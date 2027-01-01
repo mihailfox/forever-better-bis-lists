@@ -11,7 +11,9 @@ local H = HEAD_H + SUB_H + ROW_H * MAX_ROWS + FOOT_H + PAD
 local GOLD = { 1, 0.82, 0 }
 local frame
 local slotButtons, rows, tabs = {}, {}, {}
-local offset = 0
+local offset, slotOffset = 0, 0
+local activeCustomListID
+local resolvedItemMetadata, pendingItemMetadata = {}, {}
 
 -- Small builders ------------------------------------------------------------
 
@@ -90,8 +92,17 @@ local function PlaceIn(slot, id)
 end
 
 -- "BiS 2" for one slot, "BiS 1 / -" for the two ring or trinket slots
+local function IsPlayerSlot(slot)
+	local class = slot.class or ns.class
+	if class ~= ns.playerClass then return false end
+	local faction = slot.faction
+	if faction and ns.ClassProfiles and ns.ClassProfiles.GetCurrentFaction
+		and faction ~= ns.ClassProfiles.GetCurrentFaction() then return false end
+	return true
+end
+
 local function SlotStatus(slot)
-	if ns.class ~= ns.playerClass then
+	if not IsPlayerSlot(slot) then
 		return ""
 	end
 	local parts, any = {}, false
@@ -112,7 +123,7 @@ local function SlotStatus(slot)
 end
 
 local function IsWorn(slot, id)
-	if ns.class ~= ns.playerClass then
+	if not IsPlayerSlot(slot) then
 		return false
 	end
 	for _, inv in ipairs(slot.inv) do
@@ -219,9 +230,37 @@ local function CreateRow(parent, i)
 	return row
 end
 
+local function GetDisplayItem(itemID)
+	local item = ns.data.items[itemID]
+	if item then return item end
+	if resolvedItemMetadata[itemID] then return resolvedItemMetadata[itemID] end
+	if not pendingItemMetadata[itemID] and ns.CustomLists and ns.CustomLists.ResolveItem then
+		pendingItemMetadata[itemID] = true
+		local synchronous = true
+		local metadata = ns.CustomLists.ResolveItem(itemID, function(resolved)
+			pendingItemMetadata[itemID] = nil
+			if resolved then resolvedItemMetadata[itemID] = resolved end
+			if not synchronous and frame and frame:IsShown() then ns.Refresh() end
+		end)
+		synchronous = false
+		if metadata then resolvedItemMetadata[itemID] = metadata; pendingItemMetadata[itemID] = nil end
+	end
+	return resolvedItemMetadata[itemID]
+end
+
+local function ItemIconTexture(item)
+	local icon = item and (item.icon or item.i)
+	if type(icon) == "string" and not icon:find("\\", 1, true) and not icon:find("/", 1, true) then
+		icon = "Interface\\Icons\\" .. icon
+	end
+	return icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
 local function FillRow(row, e, slot)
-	local item = ns.data.items[e.id]
-	local quality = ns.QUALITY[item and item.q or 1] or "ffffff"
+	local item = GetDisplayItem(e.id)
+	local qualityValue = item and (item.quality or item.q) or 1
+	local quality = ns.QUALITY[qualityValue] or "ffffff"
+	local itemName = item and (item.name or item.n) or ("Item " .. e.id)
 	row.id = e.id
 	row.num:SetText(e.pos)
 	row.num:SetTextColor(Hex(ns.PosColor(e.pos)))
@@ -231,15 +270,14 @@ local function FillRow(row, e, slot)
 	else
 		row.badge:SetColorTexture(0, 0, 0, 0.35)
 	end
-	row.icon:SetTexture("Interface\\Icons\\" .. (item and item.i or "inv_misc_questionmark"))
+	row.icon:SetTexture(ItemIconTexture(item))
 	row.iconEdge:SetColorTexture(Hex(quality))
-	local name = ("|cff%s%s|r"):format(quality, item and item.n or ("item " .. e.id))
-	if e.note and e.note ~= "" then
-		name = name .. "  |cff8a8a92" .. e.note .. "|r"
-	end
+	local name = ("|cff%s%s|r"):format(quality, itemName)
+	if e.note and e.note ~= "" then name = name .. "  |cff8a8a92" .. e.note .. "|r" end
 	row.name:SetText(name)
-	row.src:SetText(e.src)
-	row.rank:SetText(("|cff%s%s|r"):format(RankColor(e.rank), e.rank))
+	row.src:SetText(e.src or (slot.custom and "Custom list" or ""))
+	local rank = e.rank or "Custom"
+	row.rank:SetText(("|cff%s%s|r"):format(RankColor(rank), rank))
 	if IsWorn(slot, e.id) then
 		row.state:SetText("|cff55d16aequipped|r")
 		row.mark:Show()
@@ -255,10 +293,13 @@ end
 -- Slot buttons --------------------------------------------------------------
 
 local function CurrentSpec()
-	local spec = ns.SpecByKey(ns.db.spec[ns.class])
-	if spec then
-		ns.db.spec[ns.class] = spec.key
+	if activeCustomListID and ns.CustomLists then
+		local spec = ns.CustomLists.GetBrowseSpec(activeCustomListID)
+		if spec then return spec end
+		activeCustomListID = nil
 	end
+	local spec = ns.SpecByKey(ns.db.spec[ns.class])
+	if spec then ns.db.spec[ns.class] = spec.key end
 	return spec
 end
 
@@ -321,7 +362,7 @@ local SLOT_INFO_NAMES = {
 }
 
 local function SlotPlaceholderTexture(slot)
-	local inventorySlot = slot.inv[1]
+	local inventorySlot = slot.inv and slot.inv[1]
 	local paperDollInfo = C_PaperDollInfo
 
 	-- Forever provides the native empty-slot texture directly from the inventory slot ID.
@@ -353,7 +394,7 @@ end
 
 local function FillSlotButton(b, slot, selected)
 	local texture
-	if ns.class == ns.playerClass then
+	if IsPlayerSlot(slot) and slot.inv and slot.inv[1] then
 		texture = GetInventoryItemTexture("player", slot.inv[1])
 	end
 	if texture then
@@ -371,7 +412,7 @@ local function FillSlotButton(b, slot, selected)
 	else
 		b.label:SetTextColor(0.86, 0.86, 0.9)
 	end
-	if ns.class == ns.playerClass then
+	if IsPlayerSlot(slot) then
 		b.status:SetText(SlotStatus(slot))
 	else
 		b.status:SetText("")
@@ -467,16 +508,25 @@ end
 local UpdateSpecTabs
 
 local function SelectClass(class)
-	if class == ns.class then
-		return
-	end
+	if not activeCustomListID and class == ns.class then return end
+	activeCustomListID = nil
+	slotOffset = 0
 	ns.db.viewClass = class
-	if ns.characterSettings then
-		ns.characterSettings.viewClass = class
-	end
+	if ns.characterSettings then ns.characterSettings.viewClass = class end
 	ns.Build(class)
 	offset = 0
-	UpdateSpecTabs()
+	if frame and frame.phase then frame.phase:Show() end
+	UpdateSpecTabs(ns.specs)
+	ns.Refresh()
+end
+
+local function SelectCustomList(id)
+	if not (ns.CustomLists and ns.CustomLists.GetList(id)) then return end
+	activeCustomListID = id
+	offset, slotOffset = 0, 0
+	if frame and frame.phase then frame.phase.menu:Hide(); frame.phase:Hide() end
+	UpdateSpecTabs({})
+	if ns.Toggle then ns.Toggle(true) end
 	ns.Refresh()
 end
 
@@ -485,11 +535,9 @@ local function CreateClassPicker(parent)
 	pick:SetSize(154, 25)
 	Fill(pick, "BACKGROUND", 0.045, 0.032, 0.018, 0.96):SetAllPoints()
 	Outline(pick, 0.58, 0.43, 0.20, 0.85)
-
 	local highlight = pick:CreateTexture(nil, "HIGHLIGHT")
 	highlight:SetColorTexture(1, 0.78, 0.22, 0.08)
 	highlight:SetAllPoints()
-
 	pick.text = Text(pick, "GameFontHighlight")
 	pick.text:SetPoint("LEFT", 9, 0)
 	pick.caret = Text(pick, "GameFontHighlightSmall", "RIGHT")
@@ -497,52 +545,91 @@ local function CreateClassPicker(parent)
 	pick.caret:SetText("v")
 	pick.caret:SetTextColor(0.78, 0.62, 0.34)
 
-	local menu = CreateFrame("Frame", nil, pick)
+	local menu = CreateFrame("Frame", nil, pick, "BackdropTemplate")
 	menu:SetFrameStrata("DIALOG")
-	menu:SetSize(154, #ns.CLASS_ORDER * 25 + 2)
+	menu:SetSize(220, 300)
 	menu:SetPoint("TOPLEFT", pick, "BOTTOMLEFT", 0, -2)
-	menu:EnableMouse(true)
-	Fill(menu, "BACKGROUND", 0.035, 0.025, 0.015, 0.99):SetAllPoints()
-	Outline(menu, 0.50, 0.36, 0.16, 0.95)
+	menu:SetClampedToScreen(true)
+	menu:SetBackdrop({
+		bgFile = "Interface\\Buttons\\WHITE8X8",
+		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		tile = false, edgeSize = 10,
+		insets = { left = 3, right = 3, top = 3, bottom = 3 },
+	})
+	menu:SetBackdropColor(0.035, 0.025, 0.015, 0.99)
+	menu:SetBackdropBorderColor(0.50, 0.36, 0.16, 0.95)
+	local scroll = CreateFrame("ScrollFrame", nil, menu, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4)
+	scroll:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -24, 4)
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(190, 1)
+	scroll:SetScrollChild(content)
 	menu.items = {}
 
-	for index, class in ipairs(ns.CLASS_ORDER) do
-		local item = CreateFrame("Button", nil, menu)
-		item:SetSize(150, 25)
-		item:SetPoint("TOPLEFT", 2, -1 - ((index - 1) * 25))
-
-		local itemHighlight = item:CreateTexture(nil, "HIGHLIGHT")
-		itemHighlight:SetColorTexture(1, 0.78, 0.22, 0.10)
-		itemHighlight:SetAllPoints()
-
-		item.text = Text(item, "GameFontHighlight")
-		item.text:SetPoint("LEFT", 9, 0)
-		item.text:SetText(ns.CLASS_NAMES[class])
-		local r, g, b = ClassColor(class)
-		item.text:SetTextColor(r, g, b)
-		item.class = class
-
-		item:SetScript("OnClick", function(self)
-			menu:Hide()
-			SelectClass(self.class)
-		end)
-		menu.items[index] = item
+	local function RefreshMenu()
+		local entries = {}
+		for _, class in ipairs(ns.CLASS_ORDER) do
+			entries[#entries + 1] = { class = class, label = ns.CLASS_NAMES[class] or class }
+		end
+		local lists = ns.CustomLists and ns.CustomLists.GetAll() or {}
+		if #lists > 0 then
+			entries[#entries + 1] = { header = true, label = "CUSTOM LISTS" }
+			for _, list in ipairs(lists) do
+				entries[#entries + 1] = {
+					customListID = list.id,
+					label = list.name .. "  ·  " .. (ns.CLASS_NAMES[list.class] or list.class),
+				}
+			end
+		end
+		local h = 25
+		menu:SetHeight(math.max(52, math.min(460, #entries * h + 8)))
+		content:SetWidth(190)
+		content:SetHeight(#entries * h)
+		scroll:SetVerticalScroll(0)
+		for index, entry in ipairs(entries) do
+			local button = menu.items[index]
+			if not button then
+				button = CreateFrame("Button", nil, content)
+				button:SetSize(190, h)
+				button.highlight = button:CreateTexture(nil, "HIGHLIGHT")
+				button.highlight:SetColorTexture(1, 0.78, 0.22, 0.10)
+				button.highlight:SetAllPoints()
+				button.text = Text(button, "GameFontHighlight")
+				button.text:SetPoint("LEFT", 9, 0)
+				button.text:SetPoint("RIGHT", -5, 0)
+				menu.items[index] = button
+			end
+			button:ClearAllPoints()
+			button:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * h))
+			button.text:SetText(entry.label)
+			button.class, button.customListID = entry.class, entry.customListID
+			button:SetEnabled(not entry.header)
+			if entry.header then button.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+			elseif entry.class then
+				local r, g, b = ClassColor(entry.class)
+				button.text:SetTextColor(r, g, b)
+			else button.text:SetTextColor(0.86, 0.86, 0.90) end
+			button:SetScript("OnClick", function(self)
+				menu:Hide()
+				if self.class then SelectClass(self.class)
+				elseif self.customListID then SelectCustomList(self.customListID) end
+			end)
+			button:Show()
+		end
+		for i = #entries + 1, #menu.items do menu.items[i]:Hide() end
 	end
-
+	function pick:RefreshOptions() RefreshMenu() end
 	menu:Hide()
 	pick.menu = menu
 	pick:SetScript("OnClick", function()
+		RefreshMenu()
 		menu:SetShown(not menu:IsShown())
 	end)
 	return pick
 end
-
-UpdateSpecTabs = function()
-	if not frame or not frame.header then
-		return
-	end
-
-	local active = ns.specs or {}
+UpdateSpecTabs = function(active)
+	if not frame or not frame.header then return end
+	active = active or ns.specs or {}
 	local widths, totalWidth = {}, 0
 	for index, spec in ipairs(active) do
 		local tab = tabs[spec.key]
@@ -683,12 +770,16 @@ local function Create()
 	left:SetPoint("TOPLEFT", PAD, -(HEAD_H + PAD))
 	left:SetSize(LEFT_W, H - HEAD_H - FOOT_H - PAD)
 	local most = 0
-	for _, spec in ipairs(ns.data.specs) do
-		most = math.max(most, #spec.slots)
-	end
-	for i = 1, most do
-		slotButtons[i] = CreateSlotButton(left, i)
-	end
+	for _, spec in ipairs(ns.data.specs) do most = math.max(most, #spec.slots) end
+	most = math.max(most, #(ns.data.slotDefinitions or {}))
+	for i = 1, math.min(most, 16) do slotButtons[i] = CreateSlotButton(left, i) end
+	left:EnableMouseWheel(true)
+	left:SetScript("OnMouseWheel", function(_, delta)
+		local current = CurrentSpec()
+		local maxOffset = math.max(0, #((current and current.slots) or {}) - #slotButtons)
+		slotOffset = math.max(0, math.min(maxOffset, slotOffset - delta * 2))
+		ns.Refresh()
+	end)
 	local divider = Fill(frame, "BORDER", 0, 0, 0, 1)
 	divider:SetPoint("TOPLEFT", PAD + LEFT_W + PAD / 2, -HEAD_H)
 	divider:SetPoint("BOTTOMLEFT", PAD + LEFT_W + PAD / 2, FOOT_H)
@@ -754,68 +845,62 @@ local function Create()
 end
 
 function ns.Refresh()
-	if not frame or not frame:IsShown() then
-		return
-	end
-	local db = ns.db
-	local spec = CurrentSpec()
-	db.spec[ns.class] = spec.key
+	if not frame or not frame:IsShown() then return end
+	local db, spec = ns.db, CurrentSpec()
+	if not spec then return end
+	local customMode = spec.custom == true
 
-	local classR, classG, classB = ClassColor(ns.class)
-	frame.classPicker.text:SetText(ns.CLASS_NAMES[ns.class] or ns.class)
-	frame.classPicker.text:SetTextColor(classR, classG, classB)
-	UpdateSpecTabs()
-	for _, tab in pairs(tabs) do
-		if tab.spec and tab.spec.class == ns.class then
-			local on = tab.key == spec.key
-			tab.line:SetShown(on)
-			if on then
-				tab.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-			else
-				tab.text:SetTextColor(0.78, 0.72, 0.62)
+	if customMode then
+		frame.classPicker.text:SetText(spec.name)
+		frame.classPicker.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+		frame.phase.menu:Hide()
+		frame.phase:Hide()
+		UpdateSpecTabs({})
+	else
+		local r, g, b = ClassColor(ns.class)
+		frame.classPicker.text:SetText(ns.CLASS_NAMES[ns.class] or ns.class)
+		frame.classPicker.text:SetTextColor(r, g, b)
+		frame.phase:Show()
+		UpdateSpecTabs(ns.specs)
+		for _, tab in pairs(tabs) do
+			if tab.spec and tab.spec.class == ns.class then
+				local selected = tab.key == spec.key
+				tab.line:SetShown(selected)
+				if selected then tab.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+				else tab.text:SetTextColor(0.78, 0.72, 0.62) end
 			end
 		end
-	end
-	frame.phase.text:SetText(ns.PhaseName())
-	for _, item in ipairs(frame.phase.menu.items) do
-		if item.id == (db.phase or 0) then
-			item.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-		else
-			item.text:SetTextColor(0.86, 0.86, 0.9)
+		frame.phase.text:SetText(ns.PhaseName())
+		for _, item in ipairs(frame.phase.menu.items) do
+			if item.id == (db.phase or 0) then item.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+			else item.text:SetTextColor(0.86, 0.86, 0.9) end
 		end
 	end
+	if frame.classPicker and frame.classPicker.RefreshOptions then frame.classPicker:RefreshOptions() end
 
+	local count = #spec.slots
 	local chosen = db.slot[spec.key] or 1
-	if type(chosen) ~= "number" or chosen < 1 or chosen > #spec.slots then
-		chosen = 1
-	end
+	if type(chosen) ~= "number" or chosen < 1 or chosen > count then chosen = 1 end
 	db.slot[spec.key] = chosen
-	for i, b in ipairs(slotButtons) do
-		local slot = spec.slots[i]
-		if slot then
-			FillSlotButton(b, slot, i == chosen)
-		else
-			b:Hide()
-		end
+	local maxOffset = math.max(0, count - #slotButtons)
+	if chosen <= slotOffset then slotOffset = chosen - 1
+	elseif chosen > slotOffset + #slotButtons then slotOffset = chosen - #slotButtons end
+	slotOffset = math.max(0, math.min(maxOffset, slotOffset))
+	for i, button in ipairs(slotButtons) do
+		local slotIndex = i + slotOffset
+		local slot = spec.slots[slotIndex]
+		if slot then button.index = slotIndex; FillSlotButton(button, slot, slotIndex == chosen)
+		else button:Hide() end
 	end
 
 	local slot = spec.slots[chosen]
+	if not slot then return end
 	local list = slot.list or {}
-	local last = math.max(0, #list - MAX_ROWS)
-	if offset > last then
-		offset = last
-	end
-	if offset < 0 then
-		offset = 0
-	end
+	offset = math.max(0, math.min(offset, math.max(0, #list - MAX_ROWS)))
 	for i = 1, MAX_ROWS do
-		local e = list[i + offset]
-		if e then
-			FillRow(rows[i], e, slot)
-		else
-			rows[i].id = nil
-			rows[i]:Hide()
-		end
+		local entry = list[i + offset]
+		if entry then FillRow(rows[i], entry, slot)
+		else rows[i].id = nil; rows[i]:Hide() end
 	end
 
 	local scrolls = #list > MAX_ROWS
@@ -827,25 +912,43 @@ function ns.Refresh()
 		frame.thumb:SetHeight(full * MAX_ROWS / #list)
 		frame.thumb:SetPoint("TOPRIGHT", frame.list, "TOPRIGHT", 0, -1 - full * offset / #list)
 	end
-
-	frame.slotTitle:SetText(("%s |cff7f7f86%s, %s|r"):format(slot.label, spec.name, ns.PhaseName()))
+	frame.slotTitle:SetText(("%s |cff7f7f86%s|r"):format(slot.label, spec.name))
 	if scrolls then
 		frame.slotHint:SetText(("%d-%d of %d, scroll for more"):format(offset + 1, math.min(#list, offset + MAX_ROWS), #list))
-	elseif (db.phase or 0) > 0 and spec.raidRows == 0 then
-		frame.slotHint:SetText("The guide lists no raid loot yet")
+	elseif #list == 0 then frame.slotHint:SetText("No items assigned to this slot")
+	elseif customMode then frame.slotHint:SetText(("%d item%s in this slot"):format(#list, #list == 1 and "" or "s"))
+	else frame.slotHint:SetText("Shift-click links an item") end
+	if customMode then
+		frame.source:SetText(("Custom item list • %s / %s"):format(ns.CLASS_NAMES[spec.class] or spec.class, spec.faction or "Unknown faction"))
 	else
-		frame.slotHint:SetText("Shift-click links an item")
+		frame.source:SetText(("Wowhead %s guide, updated %s"):format(spec.name, spec.modified or "?"))
 	end
-	frame.source:SetText(("Wowhead %s guide, updated %s"):format(spec.name, spec.modified or "?"))
+end
 
+function ns.RefreshCustomListBrowser()
+	if not frame then return end
+	if activeCustomListID and not (ns.CustomLists and ns.CustomLists.GetList(activeCustomListID)) then
+		activeCustomListID = nil
+		slotOffset, offset = 0, 0
+	end
+	if frame.classPicker and frame.classPicker.RefreshOptions then frame.classPicker:RefreshOptions() end
+	if frame:IsShown() then ns.Refresh() end
+end
+
+function ns.OpenCustomListInBrowser(listID)
+	if not (ns.CustomLists and ns.CustomLists.GetList(listID)) then return false, "custom list not found" end
+	activeCustomListID = listID
+	slotOffset, offset = 0, 0
+	if not frame then Create() end
+	frame:Show()
+	ns.Refresh()
+	return true
 end
 
 -- Opens or closes the window; with show = true it only opens.
 function ns.Toggle(show)
-	if not ns.db or not ns.specs then
-		return
-	end
-	if #ns.specs == 0 then
+	if not ns.db or not ns.specs then return end
+	if #ns.specs == 0 and not activeCustomListID then
 		print("|cffffd100BiS Lists|r: no list for your class yet.")
 		return
 	end

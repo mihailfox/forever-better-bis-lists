@@ -1,5 +1,14 @@
 # Unreleased
 
+- Added Wowhead-compatible equipment-slot assignments to every custom-list item, with schema migration for existing entries.
+- Added custom lists to the main browser dropdown and adapted them to the same slot navigation/item panel model as generated class guides.
+- Resolved actual item icons, names and quality from the game client for custom items not present in the generated guide catalogue.
+- Updated exports to `FBISL:3`, preserving slot assignments while keeping `FBISL:2` and `FBISL:1` import compatibility.
+
+---
+
+# Unreleased
+
 - Removed in-game custom-list sharing because addon-message communication is unavailable in the Forever client API.
 - Replaced plain-text exports with a versioned Base64 format protected by an Adler-32 checksum; imports verify integrity and strictly validate UTF-8 and Base64 data.
 - Retained import compatibility with existing `FBISL:1` exports.

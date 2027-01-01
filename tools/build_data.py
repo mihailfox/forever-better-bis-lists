@@ -68,9 +68,19 @@ SLOT_KEYS = [
     ("Chest", "Chest", [5]), ("Wrist", "Wrists", [9]), ("Hand", "Hands", [10]), ("Waist", "Waist", [6]),
     ("Leg", "Legs", [7]), ("Feet", "Feet", [8]), ("Ring", "Rings", [11, 12]), ("Trinket", "Trinkets", [13, 14]),
 ]
-ORDER = ["Head", "Neck", "Shoulders", "Back", "Chest", "Wrists", "Hands", "Waist", "Legs", "Feet", "Rings", "Trinkets",
-         "Weapon", "Main Hand", "Main Hand (no dagger)", "Main Hand (dagger)", "One-Hand", "Two-Hand", "Off Hand",
-         "Shield", "Ranged", "Wand", "Libram", "Idol", "Totem", "Relic"]
+SLOT_DEFINITIONS = [
+    ("head", "Head", [1]), ("neck", "Neck", [2]), ("shoulders", "Shoulders", [3]),
+    ("back", "Back", [15]), ("chest", "Chest", [5]), ("wrists", "Wrists", [9]),
+    ("hands", "Hands", [10]), ("waist", "Waist", [6]), ("legs", "Legs", [7]),
+    ("feet", "Feet", [8]), ("rings", "Rings", [11, 12]), ("trinkets", "Trinkets", [13, 14]),
+    ("weapon", "Weapon", [16]), ("main_hand", "Main Hand", [16]),
+    ("main_hand_no_dagger", "Main Hand (no dagger)", [16]),
+    ("main_hand_dagger", "Main Hand (dagger)", [16]), ("one_hand", "One-Hand", [16]),
+    ("two_hand", "Two-Hand", [16]), ("off_hand", "Off Hand", [17]), ("shield", "Shield", [17]),
+    ("ranged", "Ranged", [18]), ("wand", "Wand", [18]), ("libram", "Libram", [18]),
+    ("idol", "Idol", [18]), ("totem", "Totem", [18]), ("relic", "Relic", [18]),
+]
+ORDER = [label for _, label, _ in SLOT_DEFINITIONS]
 
 
 def fetch(url):
@@ -786,6 +796,11 @@ def main():
             if gives:
                 turned += 1
                 L.append("    [%d] = { %s }, -- %s" % (t["item"], ", ".join(map(str, gives)), t["name"]))
+    L.append("  },")
+    L.append("  slotDefinitions = {")
+    for key, label, inventory_slots in SLOT_DEFINITIONS:
+        L.append("    { key = %s, label = %s, inv = { %s } }," % (
+            lua_str(key), lua_str(label), ", ".join(str(slot) for slot in inventory_slots)))
     L.append("  },")
     L.append("  specs = {")
     raid_rows = 0
