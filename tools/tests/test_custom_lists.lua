@@ -256,6 +256,59 @@ check(lists.GetSlotLabel("head") == "Head" and lists.GetSlotLabel("rings") == "R
 check(lists.GetSlotLabel("totem") == "Totem" and lists.GetSlotLabel("relic") == "Relic",
     "class-specific relic slots should be available")
 
+local function hasSlotOption(options, wanted)
+    for _, option in ipairs(options) do
+        if option.value == wanted then return true end
+    end
+    return false
+end
+
+local warriorSlotOptions = lists.GetSlotOptions("WARRIOR", "Alliance")
+check(not hasSlotOption(warriorSlotOptions, "wand")
+    and not hasSlotOption(warriorSlotOptions, "libram")
+    and not hasSlotOption(warriorSlotOptions, "idol")
+    and not hasSlotOption(warriorSlotOptions, "totem")
+    and not hasSlotOption(warriorSlotOptions, "relic"),
+    "Warrior slot options must not include wands or class-specific relics")
+check(hasSlotOption(warriorSlotOptions, "shield")
+    and hasSlotOption(warriorSlotOptions, "two_hand")
+    and hasSlotOption(warriorSlotOptions, "main_hand_dagger"),
+    "Warrior should retain supported shield, two-hand and dagger equipment slots")
+
+local priestSlotOptions = lists.GetSlotOptions("PRIEST", "Alliance")
+check(hasSlotOption(priestSlotOptions, "wand")
+    and not hasSlotOption(priestSlotOptions, "shield")
+    and not hasSlotOption(priestSlotOptions, "idol")
+    and not hasSlotOption(priestSlotOptions, "relic"),
+    "Priest slot options should include Wands but exclude shields and relics")
+
+local paladinSlotOptions = lists.GetSlotOptions("PALADIN", "Alliance")
+check(hasSlotOption(paladinSlotOptions, "libram")
+    and not hasSlotOption(paladinSlotOptions, "idol")
+    and not hasSlotOption(paladinSlotOptions, "totem")
+    and not hasSlotOption(paladinSlotOptions, "wand"),
+    "Paladin should only receive its Libram relic option")
+
+local druidSlotOptions = lists.GetSlotOptions("DRUID", "Alliance")
+check(hasSlotOption(druidSlotOptions, "idol")
+    and not hasSlotOption(druidSlotOptions, "libram")
+    and not hasSlotOption(druidSlotOptions, "totem")
+    and not hasSlotOption(druidSlotOptions, "shield"),
+    "Druid should receive Idol but not Libram, Totem or Shield")
+
+local shamanSlotOptions = lists.GetSlotOptions("SHAMAN", "Horde")
+check(hasSlotOption(shamanSlotOptions, "totem")
+    and not hasSlotOption(shamanSlotOptions, "idol")
+    and not hasSlotOption(shamanSlotOptions, "libram"),
+    "Shaman should receive Totem but not other class relic types")
+
+local rogueSlotOptions = lists.GetSlotOptions("ROGUE", "Alliance")
+check(not hasSlotOption(rogueSlotOptions, "shield")
+    and not hasSlotOption(rogueSlotOptions, "two_hand")
+    and not hasSlotOption(rogueSlotOptions, "wand")
+    and not hasSlotOption(rogueSlotOptions, "relic"),
+    "Rogue slot options must exclude unsupported shields, two-hand weapons, wands and relics")
+
 local created, err = lists.CreateList("Raid Utility", "DRUID")
 check(created ~= nil, "list creation failed: " .. tostring(err))
 check(created.faction == "Horde", "new lists should default to the active character faction")
