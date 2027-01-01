@@ -481,6 +481,12 @@ end
 local function HandleItemTooltip(tooltip,data)
  if not IsSupportedItemTooltip(tooltip) then return end
 
+ -- A tooltip can be rebuilt for another item without an OnHide transition.
+ -- Clear the previous panel before evaluating the new item, including non-matches.
+ if activeSourceTooltip==tooltip then
+  HideBiSTooltip()
+ end
+
  local itemID=data and data.id
  if not Plain(itemID) or type(itemID)~="number" or not ns.tooltipIndex then
   return
@@ -499,19 +505,20 @@ end
 
 local function HookTooltips()
  if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
-    not TooltipDataProcessor.AddTooltipPreCall or not Enum or not Enum.TooltipDataType then
+    not Enum or not Enum.TooltipDataType then
   return
  end
 
- -- Any rebuild of either primary tooltip first dismisses the previous side panel.
- -- This also clears stale BiS content when the tooltip changes from an item to a
- -- spell, unit or other data type.
+ -- Pre-calls are optional. The item post-call is sufficient to display the panel;
+ -- source-tooltip OnHide handles cleanup on clients without pre-call support.
+ if TooltipDataProcessor.AddTooltipPreCall then
+  TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes,function(tooltip)
+   if IsSupportedItemTooltip(tooltip) then HideBiSTooltip() end
+  end)
+ end
+
  -- TooltipDataProcessor consumes tooltipType for callback dispatch;
  -- registered addon callbacks receive (tooltipFrame, tooltipData).
- TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes,function(tooltip)
-  if IsSupportedItemTooltip(tooltip) then HideBiSTooltip() end
- end)
-
  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(tooltip,data)
   local ok,err=pcall(HandleItemTooltip,tooltip,data)
   if not ok then
