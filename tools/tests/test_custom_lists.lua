@@ -361,13 +361,6 @@ ns.data = {
     items = {
         [22397] = { n = "Idol of Rejuvenation", q = 3, i = "inv_misc_idol_02" },
         [22398] = { n = "Idol of Night", q = 3, i = "inv_misc_idol_01" },
-        [30001] = { n = "Test Plate Helm", q = 3, i = "inv_helmet_01" },
-        [30002] = { n = "Test Ring", q = 3, i = "inv_jewelry_ring_01" },
-        [30003] = { n = "Test Dagger", q = 3, i = "inv_weapon_shortblade_01" },
-        [30004] = { n = "Test Sword", q = 3, i = "inv_sword_01" },
-        [30005] = { n = "Test Staff", q = 3, i = "inv_staff_01" },
-        [30006] = { n = "Test Wand", q = 3, i = "inv_wand_01" },
-        [30007] = { n = "Test Idol", q = 3, i = "inv_misc_idol_01" },
         [30008] = { n = "Test Unknown Slot Item", q = 3, i = "inv_misc_questionmark" },
     },
 }
