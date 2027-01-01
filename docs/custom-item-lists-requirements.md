@@ -179,7 +179,7 @@ db.customLists = {
             class = "DRUID",
             faction = "Alliance",
             items = {
-                { itemID = 22397, note = "Example note" },
+                { itemID = 22397, slot = "main_hand", note = "Example note" },
             },
         },
     },
@@ -244,11 +244,11 @@ Keep responsibilities separated:
 2. **Custom list storage** — CRUD, validation, stable IDs, ordering and SavedVariables migration.
 3. **Item resolver** — parses hyperlinks/IDs, requests client item data, tracks pending metadata and refreshes the UI.
 4. **Custom list UI** — list manager, class profile summary and item editor.
-5. **Slot-aware custom list browsing** — stores item-to-slot assignments and adapts each user list to the main Wowhead-style browser model.
-7. **Portable import/export** — serializes lists as validated, checksummed text data for manual exchange outside the game.
-8. **Item search** — searches the bundled BiS item names and client-known item metadata, then uses the existing asynchronous item resolver.
-9. **Notification index** — merges selected custom-list item IDs with the existing BiS notification matching path without changing built-in selection semantics.
-10. **Tooltip index** — merges selected custom-list membership with built-in tooltip entries while preserving their distinct presentation.
+5. **Slot-aware custom list browsing** — stores item-to-position assignments and adapts each user list to the main Wowhead-style browser model.
+6. **Portable import/export** — serializes lists as validated, checksummed text data for manual exchange outside the game.
+7. **Item search** — searches the bundled BiS item names and client-known item metadata, then uses the existing asynchronous item resolver.
+8. **Notification index** — merges selected custom-list item IDs with the existing BiS notification matching path without changing built-in selection semantics.
+9. **Tooltip index** — merges selected custom-list membership with built-in tooltip entries while preserving their distinct presentation.
 
 A custom list should be a separate data source, not a synthetic BiS specialization. It must not mutate `ns.data.specs`, `ns.data.items` or the generated guide rows.
 
