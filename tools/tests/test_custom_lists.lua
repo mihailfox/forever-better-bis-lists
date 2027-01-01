@@ -11,7 +11,8 @@ local itemEventFrame
 CreateFrame = function(frameType)
     local eventFrame = { frameType = frameType }
     function eventFrame:RegisterEvent(event)
-        self.registeredEvent = event
+        self.registeredEvents = self.registeredEvents or {}
+        self.registeredEvents[event] = true
         return true
     end
     function eventFrame:SetScript(script, callback)
@@ -57,9 +58,11 @@ local profiles = ns.ClassProfiles
 local lists = ns.CustomLists
 
 check(itemEventFrame ~= nil
-    and itemEventFrame.registeredEvent == "GET_ITEM_INFO_RECEIVED"
+    and itemEventFrame.registeredEvents
+    and itemEventFrame.registeredEvents["ITEM_DATA_LOAD_RESULT"] == true
+    and itemEventFrame.registeredEvents["GET_ITEM_INFO_RECEIVED"] == true
     and type(itemEventFrame.onEvent) == "function",
-    "CustomLists must register a GET_ITEM_INFO_RECEIVED listener during module initialization")
+    "CustomLists must register both item metadata completion events during module initialization")
 
 local targetIndexRefreshes = 0
 ns.BuildAlertIndex = function()
@@ -356,10 +359,26 @@ itemData[5678] = {
     "Pending Item", "|Hitem:5678::::::::60:::::|h[Pending Item]|h", 2, 40, 30,
     "Armor", "Cloth", 1, "INVTYPE_CHEST", 456, 1, 4, 1,
 }
-itemEventFrame.onEvent(itemEventFrame, "GET_ITEM_INFO_RECEIVED", 5678, true)
+itemEventFrame.onEvent(itemEventFrame, "ITEM_DATA_LOAD_RESULT", 5678, true)
 check(callbackMetadata and callbackMetadata.name == "Pending Item",
     "registered GET_ITEM_INFO_RECEIVED event did not complete the pending item callback")
 check(callbackError == nil, "successful metadata resolution should not return an error")
+
+-- The legacy GetItemInfo request path must continue to resolve callbacks as well.
+local legacyCallbackMetadata, legacyCallbackError
+local legacyPending, legacyPendingState = lists.ResolveItem(5679, function(metadata, err)
+    legacyCallbackMetadata, legacyCallbackError = metadata, err
+end)
+check(legacyPending == nil and legacyPendingState == "pending",
+    "legacy event test item should initially be pending")
+itemData[5679] = {
+    "Legacy Event Item", "|Hitem:5679::::::::60:::::|h[Legacy Event Item]|h", 2, 40, 30,
+    "Armor", "Cloth", 1, "INVTYPE_CHEST", 457, 1, 4, 1,
+}
+itemEventFrame.onEvent(itemEventFrame, "GET_ITEM_INFO_RECEIVED", 5679, true)
+check(legacyCallbackMetadata and legacyCallbackMetadata.name == "Legacy Event Item",
+    "GET_ITEM_INFO_RECEIVED should still complete legacy item callbacks")
+check(legacyCallbackError == nil, "legacy successful metadata resolution should not return an error")
 
 -- Re-initializing from the same SavedVariables table preserves the user data.
 check(lists.Initialize(db) == true, "reinitialization failed")
