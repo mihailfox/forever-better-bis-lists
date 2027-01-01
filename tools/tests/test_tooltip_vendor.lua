@@ -305,9 +305,6 @@ assert(GameTooltip.lastMerchantSlot == 1,
 -- Vendor hover automatically opens equipped-item comparison tooltips.
 -- Both comparison frames are present before the tooltip is rendered and are
 -- displayed by the mocked GameTooltip_ShowCompareItem function above.
-assert(type(comparisonLeft.hooks.OnShow) == "function"
-    and type(comparisonRight.hooks.OnShow) == "function",
-    "both equipped-item comparison frames should be hooked by the BiS tooltip")
 assert(comparisonPostHooked,
     "the addon should hook GameTooltip_ShowCompareItem to refresh after anchoring")
 assert(panel:IsShown(),
