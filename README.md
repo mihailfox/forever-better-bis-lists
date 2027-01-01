@@ -44,9 +44,19 @@ Turn-in items and tokens are also matched to the BiS items they produce, so the 
 
 ## Custom item lists
 
-Create account-wide lists for any supported class and faction. Add items by item ID or hyperlink, search names already known to the addon/client, attach notes, and reorder entries. Selected lists can independently participate in loot and quest-reward notifications and item tooltips.
+Create account-wide lists for any supported class and faction. Each list has a class-and-faction equipment profile. Add items by item ID or hyperlink, or search names known to the addon or game client. Choose an equipment position before searching or adding; results are filtered by the selected position and the list's class profile. The editor waits for item metadata and rejects known-incompatible or unverified entries. Add notes, reorder entries, and browse saved lists from the main BiS window.
 
-Export produces a versioned `FBISL:2` text block with a Base64-encoded payload and an Adler-32 checksum. Import verifies the checksum and validates the data before creating a new list; it never overwrites an existing list. Copy the complete text block to share it through Discord, a website or another external channel. The previous `FBISL:1` format remains supported for imports.
+The equipment selector uses actual positions rather than overlapping weapon subtypes:
+
+- **Main Hand** accepts supported one-hand weapons, including daggers. There are no separate dagger, sword, axe or mace selector entries.
+- **Off Hand** combines compatible one-hand off-hand weapons, shields and held-in-off-hand items under one position.
+- **Two-Hand** covers supported two-handed weapons.
+- **Ranged** covers bows, crossbows, guns and thrown weapons. Wands remain separate.
+- **Wand** and the class-specific **Libram**, **Idol** or **Totem** options appear only when supported by the selected class profile.
+
+Selected lists can independently participate in loot and quest-reward notifications and item tooltips.
+
+Export produces a versioned `FBISL:3` text block with a Base64-encoded payload and an Adler-32 checksum. It preserves each item's equipment position and note. Import verifies the checksum and validates the data before creating a new list; it never overwrites an existing list. Copy the complete text block to share it through Discord, a website or another external channel. The previous `FBISL:2` and `FBISL:1` formats remain supported for imports.
 
 ## Loot and quest notifications
 
@@ -65,6 +75,7 @@ The default target is **My Class**, which monitors every specialization for your
 ## Quick access
 
 - `/fbis`, `/bis` or `/bislists` — open or close the BiS browser.
+- `/biscustom` — open the Custom Lists manager.
 - `/fbis options` or `/fbis config` — open the addon settings.
 - `/fbis all` — show every listed recommendation in item tooltips.
 - `/fbis top` — return tooltips to the default top-three and BiS-only view.
