@@ -675,40 +675,12 @@ function M.ResolveItem(input, callback)
     return nil, "pending"
 end
 
-function M.RegisterItemInfoEvent()
-    if itemEventFrame or type(CreateFrame) ~= "function" then return end
-    local ok, frame = pcall(CreateFrame, "Frame")
-    if not ok or not frame then return end
-
-    local registered = pcall(frame.RegisterEvent, frame, "GET_ITEM_INFO_RECEIVED")
-    if not registered then return end
-
-    frame:SetScript("OnEvent", function(_, _, itemID, success)
-        itemID = tonumber(itemID)
-        if not itemID then return end
-
-        local metadata = readItemMetadata(itemID)
-        local callbacks = pendingItemCallbacks[itemID]
-        pendingItemCallbacks[itemID] = nil
-        if callbacks then
-            local callbackError
-            if not metadata then
-                callbackError = success and "metadata unavailable" or "item not found"
-            end
-            for _, callback in ipairs(callbacks) do
-                if type(callback) == "function" then
-                    pcall(callback, copy(metadata), callbackError)
-                end
-            end
-        end
-    end)
-    itemEventFrame = frame
-end
-
 function M.OnItemInfoReceived(itemID, success)
-    -- Public entry point for test harnesses and clients that forward the event.
+    -- C_Item.RequestLoadItemDataByID completes through ITEM_DATA_LOAD_RESULT.
+    -- Keep GET_ITEM_INFO_RECEIVED for callers using the legacy GetItemInfo API.
     itemID = tonumber(itemID)
     if not itemID then return end
+
     local metadata = readItemMetadata(itemID)
     local callbacks = pendingItemCallbacks[itemID]
     pendingItemCallbacks[itemID] = nil
@@ -723,6 +695,26 @@ function M.OnItemInfoReceived(itemID, success)
     end
 end
 
+function M.RegisterItemInfoEvent()
+    if itemEventFrame or type(CreateFrame) ~= "function" then return end
+    local ok, frame = pcall(CreateFrame, "Frame")
+    if not ok or not frame then return end
+
+    -- RequestLoadItemDataByID fires ITEM_DATA_LOAD_RESULT, not
+    -- GET_ITEM_INFO_RECEIVED. Register both to support both loading paths.
+    local events = { "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }
+    local registeredCount = 0
+    for _, eventName in ipairs(events) do
+        local registered = pcall(frame.RegisterEvent, frame, eventName)
+        if registered then registeredCount = registeredCount + 1 end
+    end
+    if registeredCount == 0 then return end
+
+    frame:SetScript("OnEvent", function(_, _, itemID, success)
+        M.OnItemInfoReceived(itemID, success)
+    end)
+    itemEventFrame = frame
+end
 
 -- Portable, non-executable list format.
 -- New exports use Base64 plus an Adler-32 checksum over the decoded UTF-8 payload.
