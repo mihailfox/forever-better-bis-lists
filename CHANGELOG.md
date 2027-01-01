@@ -1,5 +1,7 @@
 # Unreleased
 
+- Reworked the custom-list add flow into a slot-first process; item lookup is disabled until a slot is chosen, and search results are filtered by verified WoW equipment metadata.
+- Added asynchronous slot-compatibility checks so known-incompatible or unverified items cannot be inserted into the selected slot.
 - Added Wowhead-compatible equipment-slot assignments to every custom-list item, with schema migration for existing entries.
 - Added custom lists to the main browser dropdown and adapted them to the same slot navigation/item panel model as generated class guides.
 - Resolved actual item icons, names and quality from the game client for custom items not present in the generated guide catalogue.

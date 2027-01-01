@@ -965,12 +965,133 @@ local function cachedItemIDForName(name)
     return nil
 end
 
-function M.SearchItems(query, limit)
+
+local EQUIP_LOC_INVENTORY = {
+    INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3,
+    INVTYPE_CLOAK = 15, INVTYPE_CHEST = 5, INVTYPE_ROBE = 5,
+    INVTYPE_WRIST = 9, INVTYPE_HAND = 10, INVTYPE_WAIST = 6,
+    INVTYPE_LEGS = 7, INVTYPE_FEET = 8, INVTYPE_FINGER = 11,
+    INVTYPE_TRINKET = 13, INVTYPE_WEAPON = 16, INVTYPE_2HWEAPON = 16,
+    INVTYPE_WEAPONMAINHAND = 16, INVTYPE_WEAPONOFFHAND = 17,
+    INVTYPE_SHIELD = 17, INVTYPE_HOLDABLE = 17, INVTYPE_RANGED = 18,
+    INVTYPE_RANGEDRIGHT = 18, INVTYPE_THROWN = 18, INVTYPE_RELIC = 18,
+}
+
+local function containsValue(values, wanted)
+    for _, value in ipairs(values or {}) do
+        if value == wanted then return true end
+    end
+    return false
+end
+
+local function hasSubtype(metadata, token)
+    local subtype = tostring(metadata.itemSubType or ""):lower()
+    return subtype ~= "" and subtype:find(token, 1, true) ~= nil
+end
+
+-- Returns true/false when compatibility is known, or nil while item metadata is
+-- unavailable/incomplete. The UI must not add an unverified item.
+function M.ItemMatchesSlot(input, slot)
+    local itemID, parseError = M.ParseItemID(input)
+    if not itemID then return false, parseError end
+
+    local slotKey = normalizeSlot(slot)
+    if not slotKey or slotKey == "unassigned" then
+        return false, "choose a valid equipment slot"
+    end
+
+    local metadata = readItemMetadata(itemID)
+    if not metadata then
+        requestItemLoad(itemID)
+        return nil, "item details are still loading"
+    end
+
+    local definition = getSlotDefinition(slotKey)
+    local equipLoc = tostring(metadata.equipLoc or ""):upper()
+    local inventorySlot = EQUIP_LOC_INVENTORY[equipLoc]
+    if not definition or not inventorySlot then
+        return false, "item has no supported equipment slot"
+    end
+
+    local allowedInventory = containsValue(definition.inv, inventorySlot)
+    if slotKey == "one_hand" and inventorySlot == 17 then
+        allowedInventory = equipLoc == "INVTYPE_WEAPONOFFHAND"
+    end
+    if not allowedInventory then
+        return false, "item uses a different equipment slot"
+    end
+
+    local itemType = tostring(metadata.itemType or ""):lower()
+    if slotKey == "weapon" or slotKey == "main_hand"
+        or slotKey == "main_hand_no_dagger" or slotKey == "main_hand_dagger"
+        or slotKey == "one_hand" or slotKey == "two_hand" then
+        if itemType == "" then return nil, "item type is unavailable" end
+        if itemType ~= "weapon" then return false, "item is not a weapon" end
+    end
+
+    if slotKey == "main_hand" then
+        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_2HWEAPON"
+            or equipLoc == "INVTYPE_WEAPONMAINHAND"
+    elseif slotKey == "main_hand_dagger" then
+        if not hasSubtype(metadata, "dagger") then
+            if tostring(metadata.itemSubType or "") == "" then
+                return nil, "weapon subtype is unavailable"
+            end
+            return false, "item is not a dagger"
+        end
+        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
+    elseif slotKey == "main_hand_no_dagger" then
+        if tostring(metadata.itemSubType or "") == "" then
+            return nil, "weapon subtype is unavailable"
+        end
+        if hasSubtype(metadata, "dagger") then return false, "daggers are excluded from this slot" end
+        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_2HWEAPON"
+            or equipLoc == "INVTYPE_WEAPONMAINHAND"
+    elseif slotKey == "one_hand" then
+        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
+            or equipLoc == "INVTYPE_WEAPONOFFHAND"
+    elseif slotKey == "two_hand" then
+        return equipLoc == "INVTYPE_2HWEAPON"
+    elseif slotKey == "off_hand" then
+        return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND"
+            or equipLoc == "INVTYPE_HOLDABLE"
+    elseif slotKey == "shield" then
+        return equipLoc == "INVTYPE_SHIELD"
+    elseif slotKey == "wand" then
+        if tostring(metadata.itemSubType or "") == "" then
+            return nil, "weapon subtype is unavailable"
+        end
+        return hasSubtype(metadata, "wand")
+    elseif slotKey == "libram" or slotKey == "idol" or slotKey == "totem" then
+        if tostring(metadata.itemSubType or "") == "" then
+            return nil, "relic subtype is unavailable"
+        end
+        return hasSubtype(metadata, slotKey)
+    elseif slotKey == "relic" then
+        return equipLoc == "INVTYPE_RELIC"
+    elseif slotKey == "ranged" then
+        if hasSubtype(metadata, "wand") then return false, "wands use the Wand slot" end
+        return equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT"
+            or equipLoc == "INVTYPE_THROWN"
+    end
+
+    return true
+end
+
+function M.SearchItems(query, limit, slot)
     query = trim(query)
     if query == "" then return {}, "enter an item ID or at least two characters of an item name" end
 
     limit = math.floor(tonumber(limit) or 25)
     limit = math.max(1, math.min(50, limit))
+
+    local slotKey
+    if slot ~= nil then
+        slotKey = normalizeSlot(slot)
+        if not slotKey or slotKey == "unassigned" then
+            return {}, "choose a valid equipment slot before searching"
+        end
+    end
 
     local directID = M.ParseItemID(query)
     local matches, byID = {}, {}
@@ -987,6 +1108,11 @@ function M.SearchItems(query, limit)
         local needle = query:lower()
         local position = lowered:find(needle, 1, true)
         if exact or directID or position then
+            local slotMatch
+            if slotKey then
+                slotMatch = M.ItemMatchesSlot(itemID, slotKey)
+                if slotMatch == false then return end
+            end
             local result = {
                 itemID = itemID,
                 name = name,
@@ -994,6 +1120,7 @@ function M.SearchItems(query, limit)
                 icon = (metadata and metadata.icon) or (bundled and bundled.i),
                 exact = exact == true or lowered == needle,
                 prefix = position == 1,
+                slotMatch = slotKey and slotMatch or nil,
             }
             byID[itemID] = result
             matches[#matches + 1] = result

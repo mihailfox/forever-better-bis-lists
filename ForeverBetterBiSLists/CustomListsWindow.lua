@@ -20,6 +20,8 @@ local deleteConfirm = false
 local transferFrame
 local searchFrame, searchRows = nil, {}
 local searchResults, searchOffset, searchQuery = {}, 0, ""
+local searchSlotKey
+local pendingAdds = {}
 
 local function Fill(parent, layer, r, g, b, a)
     local texture = parent:CreateTexture(nil, layer or "BACKGROUND")
@@ -173,6 +175,12 @@ local function SelectList(id)
     end
     if frame then
         frame.deleteButton:SetText("Delete")
+        if frame.addSlotPicker then
+            frame.addSlotPicker:SetValue(nil, "Choose slot")
+            frame.itemEdit:SetText("")
+            frame.noteEdit:SetText("")
+        end
+        if searchFrame then searchFrame:Hide() end
     end
     if ns.RefreshCustomLists then
         ns.RefreshCustomLists()
@@ -186,6 +194,17 @@ local function SetStatus(message, isError)
         frame.status:SetTextColor(1, 0.40, 0.32)
     else
         frame.status:SetTextColor(0.60, 0.82, 0.60)
+    end
+end
+
+local function RefreshAddControls()
+    if not frame or not frame.addSlotPicker then return end
+    local enabled = selectedID ~= nil and frame.addSlotPicker.value ~= nil
+    local controls = { frame.itemEdit, frame.noteEdit, frame.addButton, frame.findButton }
+    for _, control in ipairs(controls) do
+        if control then
+            if enabled then control:Enable() else control:Disable() end
+        end
     end
 end
 
@@ -338,11 +357,8 @@ local function RefreshItemRows()
         ClassLabel(list.class), list.faction or "Unknown faction", #list.items,
         #list.items == 1 and "" or "s"
     ))
-    frame.itemEdit:Enable()
-    frame.noteEdit:Enable()
-    frame.addButton:Enable()
-    frame.findButton:Enable()
     frame.addSlotPicker:Enable()
+    RefreshAddControls()
 
     currentClass = list.class
     currentFaction = list.faction or currentFaction
@@ -525,31 +541,81 @@ local function AddResolvedItem(itemID)
         SetStatus("Create or select a list before adding items.", true)
         return
     end
+
     local slotKey = frame.addSlotPicker.value
     if not slotKey then
-        SetStatus("Choose an equipment slot before adding this item.", true)
+        SetStatus("Choose an equipment slot before searching for or adding an item.", true)
         return
     end
-    local entry, err = ns.CustomLists.AddItem(
-        selectedID, itemID, frame.noteEdit:GetText(), slotKey
-    )
-    if not entry then
-        SetStatus(err or "Could not add item.", true)
+    if pendingAdds[itemID] then
+        SetStatus("Item details are already loading for compatibility verification.")
         return
     end
-    frame.itemEdit:SetText("")
-    frame.noteEdit:SetText("")
-    itemOffset = math.max(0, #ns.CustomLists.GetList(selectedID).items - ITEM_ROWS)
-    SetStatus("Added " .. tostring(itemID) .. ".")
-    if searchFrame then searchFrame:Hide() end
-    Refresh()
+
+    local listID = selectedID
+    local note = frame.noteEdit:GetText()
+    local function finishAdd(metadata, resolveError)
+        pendingAdds[itemID] = nil
+        if not metadata then
+            SetStatus(("Could not verify item %d: %s. Try again when item data is available."):format(
+                itemID, tostring(resolveError or "item details unavailable")
+            ), true)
+            return
+        end
+        if not frame or not frame:IsShown() or selectedID ~= listID
+            or frame.addSlotPicker.value ~= slotKey then
+            return
+        end
+
+        local compatible, compatibilityError = ns.CustomLists.ItemMatchesSlot(itemID, slotKey)
+        if compatible ~= true then
+            if compatible == false then
+                SetStatus(("%s is not compatible with %s. Choose a matching slot."):format(
+                    metadata.name or ("Item " .. tostring(itemID)), SlotLabel(slotKey)
+                ), true)
+            else
+                SetStatus(("Cannot verify %s for %s: %s."):format(
+                    metadata.name or ("Item " .. tostring(itemID)), SlotLabel(slotKey),
+                    tostring(compatibilityError or "item type is unavailable")
+                ), true)
+            end
+            return
+        end
+
+        local entry, err = ns.CustomLists.AddItem(listID, itemID, note, slotKey)
+        if not entry then
+            SetStatus(err or "Could not add item.", true)
+            return
+        end
+        frame.itemEdit:SetText("")
+        frame.noteEdit:SetText("")
+        itemOffset = math.max(0, #ns.CustomLists.GetList(listID).items - ITEM_ROWS)
+        SetStatus("Added " .. (metadata.name or tostring(itemID)) .. " to " .. SlotLabel(slotKey) .. ".")
+        if searchFrame then searchFrame:Hide() end
+        Refresh()
+    end
+
+    local metadata = ns.CustomLists.ResolveItem(itemID, finishAdd)
+    if not metadata then
+        pendingAdds[itemID] = true
+        SetStatus(("Loading item details to verify compatibility with %s..."):format(
+            SlotLabel(slotKey)
+        ))
+    end
 end
 
 local function RefreshSearchPage()
     if not searchFrame then return end
     local pages = math.max(1, math.ceil(#searchResults / 8))
     local page = math.floor(searchOffset / 8) + 1
-    searchFrame.summary:SetText(("%d matches for \"%s\""):format(#searchResults, searchQuery))
+    local checking = 0
+    for _, entry in ipairs(searchResults) do
+        if entry.slotMatch == nil and not entry.slotError then checking = checking + 1 end
+    end
+    searchFrame.summary:SetText(("%d possible matches for \"%s\" in %s%s"):format(
+        #searchResults, searchQuery, SlotLabel(searchSlotKey),
+        checking > 0 and (" • checking " .. checking) or ""
+    ))
     searchFrame.pageLabel:SetText(("Page %d of %d"):format(page, pages))
     searchFrame.previousButton:SetEnabled(searchOffset > 0)
     searchFrame.nextButton:SetEnabled(searchOffset + 8 < #searchResults)
@@ -559,7 +625,10 @@ local function RefreshSearchPage()
         local entry = searchResults[searchOffset + index]
         if entry then
             row.itemID = entry.itemID
-            row.label:SetText(("%s  |cff85858d[%d]|r"):format(entry.name, entry.itemID))
+            local detail = entry.slotError and " |cffff7777(unverified)|r"
+                or (entry.slotMatch == nil and " |cffbbbbbb(checking slot...)|r" or "")
+            row.label:SetText(("%s  |cff85858d[%d]|r%s"):format(entry.name, entry.itemID, detail))
+            row:SetEnabled(not entry.slotError)
             row:Show()
         else
             row.itemID = nil
@@ -568,9 +637,39 @@ local function RefreshSearchPage()
     end
 end
 
-local function OpenSearchResults(results, query)
+local function ResolveSearchResultSlots(results, slotKey)
+    for _, entry in ipairs(results) do
+        if entry.slotMatch == nil then
+            ns.CustomLists.ResolveItem(entry.itemID, function(metadata, resolveError)
+                if searchResults ~= results or searchSlotKey ~= slotKey then return end
+                if metadata then
+                    local compatible, compatibilityError = ns.CustomLists.ItemMatchesSlot(entry.itemID, slotKey)
+                    entry.slotMatch = compatible
+                    if compatible == false then
+                        for index, result in ipairs(searchResults) do
+                            if result == entry then
+                                table.remove(searchResults, index)
+                                break
+                            end
+                        end
+                        searchOffset = math.min(searchOffset, math.max(0, #searchResults - 8))
+                    elseif compatible == nil then
+                        entry.slotError = compatibilityError or "item compatibility unavailable"
+                    end
+                else
+                    entry.slotError = resolveError or "item details unavailable"
+                end
+                RefreshSearchPage()
+            end)
+        end
+    end
+end
+
+local function OpenSearchResults(results, query, slotKey)
     if #results == 0 then
-        SetStatus("No matches in the bundled BiS item data or items known to this client.", true)
+        SetStatus(("No items compatible with %s matched \"%s\"."):format(
+            SlotLabel(slotKey), query
+        ), true)
         return
     end
 
@@ -636,25 +735,37 @@ local function OpenSearchResults(results, query)
     searchResults = results
     searchOffset = 0
     searchQuery = query
+    searchSlotKey = slotKey
     RefreshSearchPage()
     searchFrame:Show()
+    ResolveSearchResultSlots(results, slotKey)
 end
 
 local function FindItems()
     local query = frame.itemEdit:GetText()
-    local results, err = ns.CustomLists.SearchItems(query, 50)
+    local slotKey = frame.addSlotPicker.value
+    if not slotKey then
+        SetStatus("Choose an equipment slot before searching for items.", true)
+        return
+    end
+    local results, err = ns.CustomLists.SearchItems(query, 50, slotKey)
     if err then
         SetStatus(err, true)
         return
     end
-    if #results == 1 and results[1].exact then
+    if #results == 1 and results[1].exact and results[1].slotMatch == true then
         AddResolvedItem(results[1].itemID)
         return
     end
-    OpenSearchResults(results, query)
+    OpenSearchResults(results, query, slotKey)
 end
 
 local function AddItemFromInput()
+    local slotKey = frame.addSlotPicker.value
+    if not slotKey then
+        SetStatus("Choose an equipment slot before searching for or adding an item.", true)
+        return
+    end
     local input = frame.itemEdit:GetText()
     local itemID = ns.CustomLists.ParseItemID(input)
     if itemID then
@@ -959,24 +1070,29 @@ local function Create()
     frame.profileSummary:SetPoint("TOPLEFT", 16, -118)
     frame.profileSummary:SetWidth(650)
 
-    local itemLabel = Text(right, "ITEM ID, HYPERLINK OR ITEM NAME", "GameFontNormalSmall")
-    itemLabel:SetPoint("TOPLEFT", 16, -143)
-    itemLabel:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-    local slotLabel = Text(right, "EQUIPMENT SLOT", "GameFontNormalSmall")
-    slotLabel:SetPoint("TOPLEFT", 205, -143)
-    slotLabel:SetTextColor(0.72, 0.72, 0.74)
+    local slotLabel = Text(right, "1. EQUIPMENT SLOT", "GameFontNormalSmall")
+    slotLabel:SetPoint("TOPLEFT", 16, -143)
+    slotLabel:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    local itemLabel = Text(right, "2. ITEM ID, LINK OR NAME", "GameFontNormalSmall")
+    itemLabel:SetPoint("TOPLEFT", 150, -143)
+    itemLabel:SetTextColor(0.72, 0.72, 0.74)
     local noteLabel = Text(right, "NOTE (OPTIONAL)", "GameFontNormalSmall")
-    noteLabel:SetPoint("TOPLEFT", 335, -143)
+    noteLabel:SetPoint("TOPLEFT", 360, -143)
     noteLabel:SetTextColor(0.72, 0.72, 0.74)
 
-    frame.itemEdit = EditBox(right, 180, 24)
-    frame.itemEdit:SetPoint("TOPLEFT", 15, -160)
-    frame.itemEdit:SetScript("OnEnterPressed", function(self) frame.noteEdit:SetFocus() end)
-    frame.addSlotPicker = CreatePicker(right, 120, SlotOptions, function() end)
-    frame.addSlotPicker:SetPoint("LEFT", frame.itemEdit, "RIGHT", 5, 0)
+    frame.addSlotPicker = CreatePicker(right, 122, SlotOptions, function(slotKey)
+        if searchFrame then searchFrame:Hide() end
+        RefreshAddControls()
+        SetStatus("Item search is now limited to " .. SlotLabel(slotKey) .. " items.")
+        frame.itemEdit:SetFocus()
+    end)
+    frame.addSlotPicker:SetPoint("TOPLEFT", 15, -160)
     frame.addSlotPicker:SetValue(nil, "Choose slot")
-    frame.noteEdit = EditBox(right, 130, 24)
-    frame.noteEdit:SetPoint("LEFT", frame.addSlotPicker, "RIGHT", 5, 0)
+    frame.itemEdit = EditBox(right, 205, 24)
+    frame.itemEdit:SetPoint("LEFT", frame.addSlotPicker, "RIGHT", 5, 0)
+    frame.itemEdit:SetScript("OnEnterPressed", function() AddItemFromInput() end)
+    frame.noteEdit = EditBox(right, 120, 24)
+    frame.noteEdit:SetPoint("LEFT", frame.itemEdit, "RIGHT", 5, 0)
     frame.noteEdit:SetScript("OnEnterPressed", function()
         local click = frame.addButton and frame.addButton:GetScript("OnClick")
         if click then click(frame.addButton) end
@@ -985,6 +1101,7 @@ local function Create()
     frame.addButton:SetPoint("LEFT", frame.noteEdit, "RIGHT", 5, 0)
     frame.findButton = Button(right, "Find", 48, FindItems)
     frame.findButton:SetPoint("LEFT", frame.addButton, "RIGHT", 4, 0)
+    RefreshAddControls()
 
     local rule = Fill(right, "BORDER", 0.45, 0.32, 0.15, 0.8)
     rule:SetPoint("TOPLEFT", right, "TOPLEFT", 14, -190)

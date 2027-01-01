@@ -361,8 +361,65 @@ ns.data = {
     items = {
         [22397] = { n = "Idol of Rejuvenation", q = 3, i = "inv_misc_idol_02" },
         [22398] = { n = "Idol of Night", q = 3, i = "inv_misc_idol_01" },
+        [30001] = { n = "Test Plate Helm", q = 3, i = "inv_helmet_01" },
+        [30002] = { n = "Test Ring", q = 3, i = "inv_jewelry_ring_01" },
+        [30003] = { n = "Test Dagger", q = 3, i = "inv_weapon_shortblade_01" },
+        [30004] = { n = "Test Sword", q = 3, i = "inv_sword_01" },
+        [30005] = { n = "Test Staff", q = 3, i = "inv_staff_01" },
+        [30006] = { n = "Test Wand", q = 3, i = "inv_wand_01" },
+        [30007] = { n = "Test Idol", q = 3, i = "inv_misc_idol_01" },
+        [30008] = { n = "Test Unknown Slot Item", q = 3, i = "inv_misc_questionmark" },
     },
 }
+-- Slot matching uses actual item equipment metadata, not icon names or text guesses.
+itemData[30001] = {
+    "Test Plate Helm", "|Hitem:30001|h[Test Plate Helm]|h", 3, 60, 40,
+    "Armor", "Plate", 1, "INVTYPE_HEAD", 111, 1, 4, 4,
+}
+itemData[30002] = {
+    "Test Ring", "|Hitem:30002|h[Test Ring]|h", 3, 60, 40,
+    "Armor", "Miscellaneous", 1, "INVTYPE_FINGER", 112, 1, 4, 0,
+}
+itemData[30003] = {
+    "Test Dagger", "|Hitem:30003|h[Test Dagger]|h", 3, 60, 40,
+    "Weapon", "Daggers", 1, "INVTYPE_WEAPON", 113, 1, 2, 15,
+}
+itemData[30004] = {
+    "Test Sword", "|Hitem:30004|h[Test Sword]|h", 3, 60, 40,
+    "Weapon", "Swords", 1, "INVTYPE_WEAPON", 114, 1, 2, 7,
+}
+itemData[30005] = {
+    "Test Staff", "|Hitem:30005|h[Test Staff]|h", 3, 60, 40,
+    "Weapon", "Staves", 1, "INVTYPE_2HWEAPON", 115, 1, 2, 10,
+}
+itemData[30006] = {
+    "Test Wand", "|Hitem:30006|h[Test Wand]|h", 3, 60, 40,
+    "Weapon", "Wands", 1, "INVTYPE_RANGEDRIGHT", 116, 1, 2, 19,
+}
+itemData[30007] = {
+    "Test Idol", "|Hitem:30007|h[Test Idol]|h", 3, 60, 40,
+    "Miscellaneous", "Idols", 1, "INVTYPE_RELIC", 117, 1, 15, 0,
+}
+check(lists.ItemMatchesSlot(30001, "head") == true,
+    "head item should match the Head slot")
+check(lists.ItemMatchesSlot(30001, "neck") == false,
+    "head item must not match the Neck slot")
+check(lists.ItemMatchesSlot(30002, "rings") == true,
+    "finger equipment should match Rings")
+check(lists.ItemMatchesSlot(30003, "main_hand_dagger") == true
+    and lists.ItemMatchesSlot(30003, "main_hand_no_dagger") == false,
+    "daggers must only match the dagger-specific main-hand slot")
+check(lists.ItemMatchesSlot(30004, "main_hand_no_dagger") == true,
+    "non-dagger one-hand weapons should match Main Hand (no dagger)")
+check(lists.ItemMatchesSlot(30005, "two_hand") == true
+    and lists.ItemMatchesSlot(30005, "one_hand") == false,
+    "two-handed weapons must not match One-Hand")
+check(lists.ItemMatchesSlot(30006, "wand") == true
+    and lists.ItemMatchesSlot(30006, "ranged") == false,
+    "wands must be separated from generic ranged weapons")
+check(lists.ItemMatchesSlot(30007, "idol") == true,
+    "Idols should match the class-specific Idol slot")
+
 local searchByName = lists.SearchItems("idol", 20)
 check(#searchByName == 2, "partial name search should return matching bundled items")
 check(searchByName[1].name:lower():find("idol", 1, true) ~= nil,
@@ -387,6 +444,20 @@ local apiNameSearch = lists.SearchItems("Exact Name Lookup Item", 20)
 check(#apiNameSearch == 1 and apiNameSearch[1].itemID == 9876
     and apiNameSearch[1].exact,
     "exact name lookup should use C_Item.GetItemIDForItemInfo when available")
+
+local headFiltered = lists.SearchItems("Test", 20, "head")
+check(#headFiltered == 2 and headFiltered[1].itemID == 30001
+    and headFiltered[2].slotMatch == nil,
+    "slot search should retain compatible results and visibly pending metadata only")
+local daggerFiltered = lists.SearchItems("Test Dagger", 20, "main_hand_no_dagger")
+check(#daggerFiltered == 0,
+    "slot search must exclude a known incompatible dagger")
+local wandFiltered = lists.SearchItems("Test Wand", 20, "ranged")
+check(#wandFiltered == 0,
+    "slot search must exclude wands from generic ranged results")
+local invalidSlotSearch, invalidSlotError = lists.SearchItems("Test", 20, "unassigned")
+check(#invalidSlotSearch == 0 and invalidSlotError ~= nil,
+    "slot search must reject Unassigned as an add target")
 
 -- Portable import/export uses Base64 with checksum verification.
 check(lists.SetItemNote(copied.id, 22397, "note | with: delimiters and 100% value – ș") == true,
