@@ -603,7 +603,14 @@ local function AddResolvedItem(itemID)
             return
         end
 
-        local compatible, compatibilityError = ns.CustomLists.ItemMatchesSlot(itemID, slotKey)
+        local targetList = ns.CustomLists.GetList(listID)
+        if not targetList then
+            SetStatus("The selected custom list no longer exists.", true)
+            return
+        end
+        local compatible, compatibilityError = ns.CustomLists.ItemMatchesSlot(
+            itemID, slotKey, targetList.class, targetList.faction
+        )
         if compatible ~= true then
             if compatible == false then
                 SetStatus(("%s is not compatible with %s. Choose a matching slot."):format(
@@ -673,13 +680,15 @@ local function RefreshSearchPage()
     end
 end
 
-local function ResolveSearchResultSlots(results, slotKey)
+local function ResolveSearchResultSlots(results, slotKey, class, faction)
     for _, entry in ipairs(results) do
         if entry.slotMatch == nil then
             ns.CustomLists.ResolveItem(entry.itemID, function(metadata, resolveError)
                 if searchResults ~= results or searchSlotKey ~= slotKey then return end
                 if metadata then
-                    local compatible, compatibilityError = ns.CustomLists.ItemMatchesSlot(entry.itemID, slotKey)
+                    local compatible, compatibilityError = ns.CustomLists.ItemMatchesSlot(
+                        entry.itemID, slotKey, class, faction
+                    )
                     entry.slotMatch = compatible
                     if compatible == false then
                         for index, result in ipairs(searchResults) do
@@ -701,7 +710,7 @@ local function ResolveSearchResultSlots(results, slotKey)
     end
 end
 
-local function OpenSearchResults(results, query, slotKey)
+local function OpenSearchResults(results, query, slotKey, class, faction)
     if #results == 0 then
         SetStatus(("No items compatible with %s matched \"%s\"."):format(
             SlotLabel(slotKey), query
@@ -774,7 +783,7 @@ local function OpenSearchResults(results, query, slotKey)
     searchSlotKey = slotKey
     RefreshSearchPage()
     searchFrame:Show()
-    ResolveSearchResultSlots(results, slotKey)
+    ResolveSearchResultSlots(results, slotKey, class, faction)
 end
 
 local function FindItems()
@@ -784,7 +793,14 @@ local function FindItems()
         SetStatus("Choose an equipment slot before searching for items.", true)
         return
     end
-    local results, err = ns.CustomLists.SearchItems(query, 50, slotKey)
+    local list = selectedID and ns.CustomLists.GetList(selectedID)
+    if not list then
+        SetStatus("Create or select a list before searching for items.", true)
+        return
+    end
+    local results, err = ns.CustomLists.SearchItems(
+        query, 50, slotKey, list.class, list.faction
+    )
     if err then
         SetStatus(err, true)
         return
@@ -793,7 +809,7 @@ local function FindItems()
         AddResolvedItem(results[1].itemID)
         return
     end
-    OpenSearchResults(results, query, slotKey)
+    OpenSearchResults(results, query, slotKey, list.class, list.faction)
 end
 
 local function AddItemFromInput()
