@@ -248,13 +248,14 @@ check(lists.Initialize(db) == true, "neutral legacy list migration should initia
 check(lists.GetList("legacy-skyborne").faction == "Horde"
     and lists.GetList("legacy-skyborne").race == nil,
     "legacy Skyborne lists should inherit the active character faction")
-check(db.customLists.schemaVersion == 3, "custom list schema should be upgraded to v3")
+check(db.customLists.schemaVersion == 4, "custom list schema should be upgraded to v4")
 check(db.customLists.byID["custom-000001"].items[1].slot == "unassigned",
     "legacy items without slot data should migrate to Unassigned")
 check(lists.GetSlotLabel("head") == "Head" and lists.GetSlotLabel("rings") == "Rings",
     "slot definitions should match the generated Wowhead labels")
-check(lists.GetSlotLabel("totem") == "Totem" and lists.GetSlotLabel("relic") == "Relic",
-    "class-specific relic slots should be available")
+check(lists.GetSlotLabel("totem") == "Totem" and lists.GetSlotLabel("idol") == "Idol"
+    and lists.GetSlotLabel("relic") == "Unassigned",
+    "only class-specific relic slot names should remain active")
 
 local function hasSlotOption(options, wanted)
     for _, option in ipairs(options) do
@@ -269,18 +270,25 @@ check(not hasSlotOption(warriorSlotOptions, "wand")
     and not hasSlotOption(warriorSlotOptions, "idol")
     and not hasSlotOption(warriorSlotOptions, "totem")
     and not hasSlotOption(warriorSlotOptions, "relic"),
-    "Warrior slot options must not include wands or class-specific relics")
-check(hasSlotOption(warriorSlotOptions, "shield")
-    and hasSlotOption(warriorSlotOptions, "two_hand")
-    and hasSlotOption(warriorSlotOptions, "main_hand_dagger"),
-    "Warrior should retain supported shield, two-hand and dagger equipment slots")
+    "Warrior slot options must not include wands or relics")
+check(hasSlotOption(warriorSlotOptions, "main_hand")
+    and hasSlotOption(warriorSlotOptions, "off_hand")
+    and hasSlotOption(warriorSlotOptions, "two_hand"),
+    "Warrior should receive the three canonical weapon position options")
+check(not hasSlotOption(warriorSlotOptions, "weapon")
+    and not hasSlotOption(warriorSlotOptions, "one_hand")
+    and not hasSlotOption(warriorSlotOptions, "shield")
+    and not hasSlotOption(warriorSlotOptions, "main_hand_dagger")
+    and not hasSlotOption(warriorSlotOptions, "main_hand_no_dagger"),
+    "legacy overlapping weapon and shield categories must not be selectable")
 
 local priestSlotOptions = lists.GetSlotOptions("PRIEST", "Alliance")
 check(hasSlotOption(priestSlotOptions, "wand")
+    and hasSlotOption(priestSlotOptions, "off_hand")
     and not hasSlotOption(priestSlotOptions, "shield")
     and not hasSlotOption(priestSlotOptions, "idol")
     and not hasSlotOption(priestSlotOptions, "relic"),
-    "Priest slot options should include Wands but exclude shields and relics")
+    "Priest slot options should include Wand and Off Hand but no dedicated Shield or relic option")
 
 local paladinSlotOptions = lists.GetSlotOptions("PALADIN", "Alliance")
 check(hasSlotOption(paladinSlotOptions, "libram")
@@ -291,10 +299,11 @@ check(hasSlotOption(paladinSlotOptions, "libram")
 
 local druidSlotOptions = lists.GetSlotOptions("DRUID", "Alliance")
 check(hasSlotOption(druidSlotOptions, "idol")
+    and hasSlotOption(druidSlotOptions, "off_hand")
     and not hasSlotOption(druidSlotOptions, "libram")
     and not hasSlotOption(druidSlotOptions, "totem")
     and not hasSlotOption(druidSlotOptions, "shield"),
-    "Druid should receive Idol but not Libram, Totem or Shield")
+    "Druid should receive Idol and Off Hand but no separate Shield option")
 
 local shamanSlotOptions = lists.GetSlotOptions("SHAMAN", "Horde")
 check(hasSlotOption(shamanSlotOptions, "totem")
@@ -303,11 +312,13 @@ check(hasSlotOption(shamanSlotOptions, "totem")
     "Shaman should receive Totem but not other class relic types")
 
 local rogueSlotOptions = lists.GetSlotOptions("ROGUE", "Alliance")
-check(not hasSlotOption(rogueSlotOptions, "shield")
+check(hasSlotOption(rogueSlotOptions, "main_hand")
+    and hasSlotOption(rogueSlotOptions, "off_hand")
+    and not hasSlotOption(rogueSlotOptions, "shield")
     and not hasSlotOption(rogueSlotOptions, "two_hand")
     and not hasSlotOption(rogueSlotOptions, "wand")
     and not hasSlotOption(rogueSlotOptions, "relic"),
-    "Rogue slot options must exclude unsupported shields, two-hand weapons, wands and relics")
+    "Rogue slot options should expose canonical hand slots but no unsupported weapon groups")
 
 local created, err = lists.CreateList("Raid Utility", "DRUID")
 check(created ~= nil, "list creation failed: " .. tostring(err))
@@ -501,6 +512,10 @@ itemData[30007] = {
     "Test Class Relic", "|Hitem:30007|h[Test Class Relic]|h", 3, 60, 40,
     "Miscellaneous", "Idols", 1, "INVTYPE_RELIC", 117, 1, 15, 0,
 }
+itemData[30009] = {
+    "Test Shield", "|Hitem:30009|h[Test Shield]|h", 3, 60, 40,
+    "Armor", "Shields", 1, "INVTYPE_SHIELD", 118, 1, 4, 6,
+}
 check(lists.ItemMatchesSlot(30001, "head") == true,
     "head item should match the Head slot")
 check(lists.ItemMatchesSlot(30001, "neck") == false,
@@ -509,22 +524,26 @@ check(lists.ItemMatchesSlot(30002, "rings") == true,
     "finger equipment should match Rings")
 check(lists.ItemMatchesSlot(30004, "off_hand") == true,
     "generic one-hand weapons should also be accepted in the Off Hand slot")
-check(lists.ItemMatchesSlot(30003, "main_hand_dagger") == true
-    and lists.ItemMatchesSlot(30003, "main_hand_no_dagger") == false,
-    "daggers must only match the dagger-specific main-hand slot")
-check(lists.ItemMatchesSlot(30004, "main_hand_no_dagger") == true,
-    "non-dagger one-hand weapons should match Main Hand (no dagger)")
+check(lists.ItemMatchesSlot(30003, "main_hand") == true
+    and lists.ItemMatchesSlot(30004, "main_hand") == true,
+    "Main Hand should accept daggers and other one-hand weapons without separate selector categories")
 check(lists.ItemMatchesSlot(30005, "two_hand") == true
-    and lists.ItemMatchesSlot(30005, "one_hand") == false,
-    "two-handed weapons must not match One-Hand")
-check(lists.ItemMatchesSlot(30005, "main_hand") == false
-    and lists.ItemMatchesSlot(30005, "main_hand_no_dagger") == false,
-    "two-handed weapons must only match the Two-Hand category")
+    and lists.ItemMatchesSlot(30005, "main_hand") == false
+    and lists.ItemMatchesSlot(30005, "off_hand") == false,
+    "two-handed weapons must only match the Two-Hand position")
 check(lists.ItemMatchesSlot(30006, "wand") == true
     and lists.ItemMatchesSlot(30006, "ranged") == false,
     "wands must be separated from generic ranged weapons")
 check(lists.ItemMatchesSlot(30007, "idol") == true,
     "Idols should match the class-specific Idol slot")
+check(lists.ItemMatchesSlot(30009, "off_hand") == true,
+    "Shields should use the canonical Off Hand position")
+check(lists.ItemMatchesSlot(30003, "main_hand", "WARRIOR", "Alliance") == true,
+    "Main Hand should validate dagger proficiency through the Warrior class profile")
+check(lists.ItemMatchesSlot(30009, "off_hand", "WARRIOR", "Alliance") == true,
+    "Warriors should be allowed to add shields in Off Hand")
+check(lists.ItemMatchesSlot(30009, "off_hand", "ROGUE", "Alliance") == false,
+    "Class compatibility validation should reject shields for Rogues")
 
 local searchByName = lists.SearchItems("idol", 20)
 check(#searchByName == 2, "partial name search should return matching bundled items")
@@ -555,12 +574,18 @@ local headFiltered = lists.SearchItems("Test", 20, "head")
 check(#headFiltered == 2 and headFiltered[1].itemID == 30001
     and headFiltered[2].slotMatch == nil,
     "slot search should retain compatible results and visibly pending metadata only")
-local daggerFiltered = lists.SearchItems("Test Dagger", 20, "main_hand_no_dagger")
-check(#daggerFiltered == 0,
-    "slot search must exclude a known incompatible dagger")
+local daggerFiltered = lists.SearchItems("Test Dagger", 20, "main_hand")
+check(#daggerFiltered == 1 and daggerFiltered[1].itemID == 30003,
+    "canonical Main Hand search should accept daggers without a dagger-only slot")
 local wandFiltered = lists.SearchItems("Test Wand", 20, "ranged")
 check(#wandFiltered == 0,
     "slot search must exclude wands from generic ranged results")
+local mageWandSearch = lists.SearchItems("Test Wand", 20, "wand", "MAGE", "Alliance")
+check(#mageWandSearch == 1 and mageWandSearch[1].itemID == 30006,
+    "class-aware wand search should accept wands for Mage")
+local warriorWandSearch = lists.SearchItems("Test Wand", 20, "wand", "WARRIOR", "Alliance")
+check(#warriorWandSearch == 0,
+    "class-aware wand search should reject wands for Warrior")
 local invalidSlotSearch, invalidSlotError = lists.SearchItems("Test", 20, "unassigned")
 check(#invalidSlotSearch == 0 and invalidSlotError ~= nil,
     "slot search must reject Unassigned as an add target")
@@ -642,5 +667,39 @@ check(lists.ParseExport(
 check(lists.ParseExport(
     "FBISL:1|N:Bad UTF-8 %C0%AF|C:DRUID|F:Alliance|I:22397:"
 ) == nil, "legacy parser must reject invalid UTF-8 sequences")
+
+-- Older saved lists are migrated to canonical positional slots.
+local migrationDB = {
+    customLists = {
+        schemaVersion = 3,
+        nextID = 1,
+        order = { "legacy-slots" },
+        byID = {
+            ["legacy-slots"] = {
+                name = "Legacy Slots",
+                class = "WARRIOR",
+                faction = "Alliance",
+                items = {
+                    { itemID = 30003, slot = "main_hand_dagger" },
+                    { itemID = 30004, slot = "one_hand" },
+                    { itemID = 30009, slot = "shield" },
+                    { itemID = 30005, slot = "weapon" },
+                    { itemID = 30007, slot = "relic" },
+                },
+            },
+        },
+    },
+    alerts = {},
+}
+check(lists.Initialize(migrationDB) == true, "legacy slot migration should initialize")
+local migratedSlots = lists.GetList("legacy-slots").items
+check(migratedSlots[1].slot == "main_hand"
+    and migratedSlots[2].slot == "main_hand"
+    and migratedSlots[3].slot == "off_hand"
+    and migratedSlots[4].slot == "two_hand"
+    and migratedSlots[5].slot == "unassigned",
+    "legacy dagger, one-hand, shield, generic weapon and relic slots must migrate safely")
+check(migrationDB.customLists.schemaVersion == 4,
+    "canonical equipment slots should upgrade the SavedVariables schema to v4")
 
 print("Custom list data foundation tests passed.")
