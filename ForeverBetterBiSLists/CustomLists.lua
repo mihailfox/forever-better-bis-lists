@@ -4,13 +4,14 @@
 local ADDON, ns = ...
 local M = {}
 
-local SCHEMA_VERSION = 3
+local SCHEMA_VERSION = 4
 local MAX_NAME_LENGTH = 48
 local MAX_NOTE_LENGTH = 180
 local store
 local pendingItemCallbacks = {}
 local itemMetadataCache = {}
 local itemEventFrame
+local readItemMetadata
 
 local function trim(value)
     if type(value) ~= "string" then return "" end
@@ -96,6 +97,14 @@ local function uniqueName(name, class, exceptID)
     return true
 end
 
+local ACTIVE_SLOT_KEYS = {
+    head = true, neck = true, shoulders = true, back = true, chest = true,
+    wrists = true, hands = true, waist = true, legs = true, feet = true,
+    rings = true, trinkets = true,
+    main_hand = true, off_hand = true, two_hand = true,
+    ranged = true, wand = true, libram = true, idol = true, totem = true,
+}
+
 local FALLBACK_SLOT_DEFINITIONS = {
     { key = "head", label = "Head", inv = { 1 } }, { key = "neck", label = "Neck", inv = { 2 } },
     { key = "shoulders", label = "Shoulders", inv = { 3 } }, { key = "back", label = "Back", inv = { 15 } },
@@ -103,22 +112,22 @@ local FALLBACK_SLOT_DEFINITIONS = {
     { key = "hands", label = "Hands", inv = { 10 } }, { key = "waist", label = "Waist", inv = { 6 } },
     { key = "legs", label = "Legs", inv = { 7 } }, { key = "feet", label = "Feet", inv = { 8 } },
     { key = "rings", label = "Rings", inv = { 11, 12 } }, { key = "trinkets", label = "Trinkets", inv = { 13, 14 } },
-    { key = "weapon", label = "Weapon", inv = { 16 } }, { key = "main_hand", label = "Main Hand", inv = { 16 } },
-    { key = "main_hand_no_dagger", label = "Main Hand (no dagger)", inv = { 16 } },
-    { key = "main_hand_dagger", label = "Main Hand (dagger)", inv = { 16 } },
-    { key = "one_hand", label = "One-Hand", inv = { 16 } }, { key = "two_hand", label = "Two-Hand", inv = { 16 } },
-    { key = "off_hand", label = "Off Hand", inv = { 17 } }, { key = "shield", label = "Shield", inv = { 17 } },
-    { key = "ranged", label = "Ranged", inv = { 18 } }, { key = "wand", label = "Wand", inv = { 18 } },
-    { key = "libram", label = "Libram", inv = { 18 } }, { key = "idol", label = "Idol", inv = { 18 } },
-    { key = "totem", label = "Totem", inv = { 18 } }, { key = "relic", label = "Relic", inv = { 18 } },
+    { key = "main_hand", label = "Main Hand", inv = { 16 } },
+    { key = "two_hand", label = "Two-Hand", inv = { 16 } },
+    { key = "off_hand", label = "Off Hand", inv = { 17 } },
+    { key = "ranged", label = "Ranged", inv = { 18 } },
+    { key = "wand", label = "Wand", inv = { 18 } },
+    { key = "libram", label = "Libram", inv = { 18 } },
+    { key = "idol", label = "Idol", inv = { 18 } },
+    { key = "totem", label = "Totem", inv = { 18 } },
 }
-
 local function getSlotDefinitions()
     local definitions = ns.data and ns.data.slotDefinitions
     if type(definitions) ~= "table" or #definitions == 0 then definitions = FALLBACK_SLOT_DEFINITIONS end
     local result = {}
     for _, definition in ipairs(definitions) do
-        if type(definition) == "table" and type(definition.key) == "string" and type(definition.label) == "string" then
+        if type(definition) == "table" and type(definition.key) == "string"
+            and type(definition.label) == "string" and ACTIVE_SLOT_KEYS[definition.key] then
             result[#result + 1] = copy(definition)
         end
     end
@@ -132,13 +141,44 @@ local function getSlotDefinition(key)
     end
 end
 
-local function normalizeSlot(slot)
+local function legacySlotAlias(key, class, itemID)
+    if key == "main_hand_dagger" or key == "main_hand_no_dagger" then
+        return "main_hand"
+    elseif key == "shield" then
+        return "off_hand"
+    elseif key == "one_hand" then
+        local metadata = itemID and readItemMetadata and readItemMetadata(itemID)
+        if metadata and metadata.equipLoc == "INVTYPE_WEAPONOFFHAND" then
+            return "off_hand"
+        end
+        return "main_hand"
+    elseif key == "weapon" then
+        -- Old generic Weapon assignments could include one- or two-handed items.
+        -- Use cached item metadata when possible; otherwise preserve the item as
+        -- Unassigned rather than silently placing it in the wrong equipment slot.
+        local metadata = itemID and readItemMetadata and readItemMetadata(itemID)
+        local equipLoc = metadata and tostring(metadata.equipLoc or ""):upper()
+        if equipLoc == "INVTYPE_2HWEAPON" then return "two_hand" end
+        if equipLoc == "INVTYPE_WEAPONOFFHAND" then return "off_hand" end
+        if equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND" then
+            return "main_hand"
+        end
+        return "unassigned"
+    elseif key == "relic" then
+        local profile = class and ns.ClassProfiles and ns.ClassProfiles.Get(class)
+        return profile and profile.relic and profile.relic.key or "unassigned"
+    end
+    return key
+end
+
+local function normalizeSlot(slot, class, itemID)
     if type(slot) ~= "string" then return nil end
     local key = trim(slot):lower()
+    key = legacySlotAlias(key, class, itemID)
     return getSlotDefinition(key) and key or nil
 end
 
-local function cleanItems(items)
+local function cleanItems(items, class)
     local result, seen = {}, {}
     if type(items) ~= "table" then return result end
     for _, entry in ipairs(items) do
@@ -149,7 +189,7 @@ local function cleanItems(items)
                 local note = normalizedNote(entry.note)
                 result[#result + 1] = {
                     itemID = itemID,
-                    slot = normalizeSlot(entry.slot) or "unassigned",
+                    slot = normalizeSlot(entry.slot, class, itemID) or "unassigned",
                     note = note ~= "" and note or nil,
                 }
             end
@@ -157,6 +197,8 @@ local function cleanItems(items)
     end
     return result
 end
+
+
 
 local LEGACY_RACE_FACTIONS = {
     Human = "Alliance", Dwarf = "Alliance", ["Night Elf"] = "Alliance", Gnome = "Alliance",
@@ -186,7 +228,7 @@ local function normalizeList(id, raw)
         name = name,
         class = class,
         faction = faction,
-        items = cleanItems(raw.items),
+        items = cleanItems(raw.items, class),
     }
 end
 
@@ -493,7 +535,7 @@ function M.DuplicateList(id, newName)
     local duplicate, err = M.CreateList(name, source.class, source.faction)
     if not duplicate then return nil, err end
     local target = store.byID[duplicate.id]
-    target.items = cleanItems(source.items)
+    target.items = cleanItems(source.items, source.class)
     refreshTargetIndexes()
     return copy(target)
 end
@@ -686,7 +728,7 @@ function M.GetListsContainingItem(input, selectedOnly)
     return result
 end
 
-local function readItemMetadata(itemID)
+readItemMetadata = function(itemID)
     if itemMetadataCache[itemID] then return itemMetadataCache[itemID] end
 
     if C_Item and type(C_Item.GetItemInfo) == "function" then
@@ -1043,7 +1085,7 @@ function M.ImportList(exported, nameOverride)
     local created, createError = M.CreateList(name, parsed.class, parsed.faction)
     if not created then return nil, createError end
     local target = store.byID[created.id]
-    target.items = cleanItems(parsed.items)
+    target.items = cleanItems(parsed.items, parsed.class)
     refreshTargetIndexes()
     return copy(target)
 end
