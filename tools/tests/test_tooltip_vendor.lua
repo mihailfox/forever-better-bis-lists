@@ -64,6 +64,18 @@ local function newFrame(name, parent)
     function frame:SetHeight(height)
         self.height = height
     end
+    function frame:SetPoint(...)
+        self.point = { ... }
+    end
+    function frame:ClearAllPoints()
+        self.point = nil
+    end
+    function frame:GetTop()
+        return 900
+    end
+    function frame:GetBottom()
+        return 600
+    end
     function frame:GetFrameLevel()
         return 1
     end
@@ -257,6 +269,29 @@ assert(merchantTooltipDataRequested,
     "vendor tooltip hook should request C_TooltipInfo.GetMerchantItem data")
 assert(GameTooltip.lastMerchantSlot == 1,
     "merchant tooltip setter should receive the selected vendor slot")
+
+-- Vendor hover automatically opens equipped-item comparison tooltips. Simulate
+-- comparisons occupying both horizontal sides of the source tooltip.
+local comparisonLeft = newFrame("ShoppingTooltip1")
+comparisonLeft.shown = false
+function comparisonLeft:GetLeft() return 160 end
+function comparisonLeft:GetRight() return 500 end
+local comparisonRight = newFrame("ShoppingTooltip2")
+comparisonRight.shown = false
+function comparisonRight:GetLeft() return 700 end
+function comparisonRight:GetRight() return 1040 end
+GameTooltip.shoppingTooltips = { comparisonLeft, comparisonRight }
+_G.ShoppingTooltip1 = comparisonLeft
+_G.ShoppingTooltip2 = comparisonRight
+
+comparisonLeft:Show()
+comparisonRight:Show()
+
+assert(panel:IsShown(),
+    "BiS panel must remain visible when equipped-item comparisons block both sides")
+assert(panel.point and panel.point[1] == "TOPLEFT"
+    and panel.point[3] == GameTooltip and panel.point[4] == "BOTTOMLEFT",
+    "BiS panel should move below the source tooltip when both sides are occupied")
 
 -- Some tooltip data sources provide only a hyperlink, not data.id.
 GameTooltip:Hide()
