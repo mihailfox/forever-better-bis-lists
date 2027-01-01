@@ -38,7 +38,7 @@ An in-game gear reference for **World of Warcraft: Forever**, built around the r
 
 BiS recommendations appear in a **separate tooltip panel** beside the native item tooltip. The native tooltip is left untouched, so its layout and any information added by other addons remain independent. The panel contains separate **BEST IN SLOT** and **CUSTOM LISTS** sections, with thin dividers between them.
 
-Each BiS row aligns the specialization and equipment slot on the left with its position and guide rating on the right. By default, the panel highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
+Each BiS row identifies the **class, specialization/build and equipment slot** on the left, with its position and guide rating on the right. Class names are shown on every row, keeping matches unambiguous when multiple classes or specs are selected as notification targets. By default, the panel highlights the top three positions and entries explicitly marked BiS. Enable **Show every listed item in tooltips** to include the rest of the ranked list.
 
 Custom-list rows show the list name and equipment position, with the class/faction target and any note or turn-in reward beneath it. BiS rows use the selected highlight color; custom-list matches retain their blue accent.
 
