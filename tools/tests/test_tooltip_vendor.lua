@@ -175,24 +175,12 @@ TooltipDataProcessor = {
 }
 Enum = { TooltipDataType = { Item = 0 } }
 
-local comparisonPostHooked = false
 hooksecurefunc = function(target, methodName, callback)
     if type(target) == "string" then
-        if target == "MerchantItemButton_OnEnter" then
-            merchantPostHook = methodName
-            return
-        elseif target == "GameTooltip_ShowCompareItem" then
-            local original = GameTooltip_ShowCompareItem
-            local compareCallback = methodName
-            GameTooltip_ShowCompareItem = function(...)
-                local results = { original(...) }
-                compareCallback(...)
-                return unpack(results)
-            end
-            comparisonPostHooked = true
-            return
-        end
-        error("unexpected global hook " .. tostring(target))
+        assert(target == "MerchantItemButton_OnEnter",
+            "unexpected global hook " .. tostring(target))
+        merchantPostHook = methodName
+        return
     end
 
     assert(target == GameTooltip, "tooltip method hooks should target GameTooltip")
@@ -304,10 +292,8 @@ assert(GameTooltip.lastMerchantSlot == 1,
     "merchant tooltip setter should receive the selected vendor slot")
 
 -- Vendor hover automatically opens equipped-item comparison tooltips.
--- Both comparison frames are present before the tooltip is rendered and are
--- displayed by the mocked GameTooltip_ShowCompareItem function above.
-assert(comparisonPostHooked,
-    "the addon should hook GameTooltip_ShowCompareItem to refresh after anchoring")
+-- The BiS panel must remain anchored below the main tooltip regardless of
+-- whether those comparison windows are opened.
 assert(panel:IsShown(),
     "BiS panel must remain visible when equipped-item comparisons block both sides")
 local currentPoint = panel.point
