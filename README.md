@@ -98,6 +98,13 @@ The minimap button can be moved and hidden from the options panel. Left-click it
 
 Item recommendations and acquisition details are taken from the [Wowhead World of Warcraft: Forever class guides](https://www.wowhead.com/forever/guides/classes). The browser displays the last-updated date reported for the selected specialization's guide.
 
+## Project documentation
+
+- [Custom Item Lists guide](docs/custom-item-lists.md) — player instructions for creating, managing, and sharing lists.
+- [Custom Item Lists implementation reference](docs/custom-item-lists-requirements.md) — architecture, data model, migration, and validation rules.
+- [CurseForge description](docs/curseforge-description.md) — copy-ready Markdown for the project listing.
+- [Refreshing BiS guide data](docs/data-refresh.md) — maintainer workflow for rebuilding the generated guide dataset.
+
 ---
 
 Original addon: [Forever BiS Lists](https://github.com/sorrow8/forever-bis-lists) by [sorrow8](https://github.com/sorrow8).
