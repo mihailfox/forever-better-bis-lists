@@ -1,20 +1,19 @@
 # Unreleased
 
-- Reworked the custom-list add flow into a slot-first process; item lookup is disabled until a slot is chosen, and search results are filtered by verified WoW equipment metadata.
-- Added asynchronous slot-compatibility checks so known-incompatible or unverified items cannot be inserted into the selected slot.
-- Added Wowhead-compatible equipment-slot assignments to every custom-list item, with schema migration for existing entries.
+- Simplified the custom-list equipment selector to canonical positions: Main Hand (including daggers), Off Hand, Two-Hand and Ranged, with separate Wand and class-specific relic options. Removed overlapping Weapon, One-Hand, Shield and dagger-specific choices.
+- Applied class/faction equipment-profile validation during item search and insertion, so unsupported class/weapon combinations are rejected.
+- Migrated legacy saved-list and import slot assignments to the canonical positions. Ambiguous generic Weapon entries become Unassigned instead of being assigned to an incorrect position; item IDs and notes are retained.
+- Refined the Custom Lists window to use the main window's small `x` close control, fill more of the right-hand panel with item rows, and anchor list-name editing and management actions at the bottom of the left panel.
+- Kept the Choose Slot menu closed on initial open and matched its width to the selector button.
+- Reworked the custom-list add flow into a slot-first process; item lookup is disabled until a position is chosen, and search results are filtered by verified WoW equipment metadata.
+- Added asynchronous slot-compatibility checks so known-incompatible or unverified items cannot be inserted into the selected position.
+- Added Wowhead-compatible equipment-position assignments to every custom-list item, with schema migration for existing entries.
 - Added custom lists to the main browser dropdown and adapted them to the same slot navigation/item panel model as generated class guides.
 - Resolved actual item icons, names and quality from the game client for custom items not present in the generated guide catalogue.
 - Updated exports to `FBISL:3`, preserving slot assignments while keeping `FBISL:2` and `FBISL:1` import compatibility.
-
----
-
-# Unreleased
-
 - Removed in-game custom-list sharing because addon-message communication is unavailable in the Forever client API.
 - Replaced plain-text exports with a versioned Base64 format protected by an Adler-32 checksum; imports verify integrity and strictly validate UTF-8 and Base64 data.
 - Retained import compatibility with existing `FBISL:1` exports.
-
 ---
 
 # 1.2.1
