@@ -366,9 +366,11 @@ end
 
 local function PositionBiSTooltip(sourceTooltip,tooltip)
  local screenWidth=UIParent:GetWidth()
+ local screenHeight=UIParent:GetHeight()
  local sourceLeft=sourceTooltip:GetLeft()
  local sourceRight=sourceTooltip:GetRight()
  local panelWidth=tooltip:GetWidth() or PANEL_WIDTH
+ local panelHeight=tooltip:GetHeight() or 80
  local gap=8
  local rightSpace=sourceRight and (screenWidth-sourceRight) or 0
  local leftSpace=sourceLeft or 0
@@ -379,24 +381,42 @@ local function PositionBiSTooltip(sourceTooltip,tooltip)
   -- Comparison tooltips occupy one side of the main tooltip. Prefer the
   -- opposite side, but only when the full panel fits without intersecting
   -- any visible comparison frame.
-  if not sourceLeft or not sourceRight then return false end
-  local rightLeft=sourceRight+gap
-  local rightEdge=rightLeft+panelWidth
-  local leftRight=sourceLeft-gap
-  local leftEdge=leftRight-panelWidth
-  local rightFits=rightEdge<=screenWidth
-     and not SideOverlapsComparison(rightLeft,rightEdge,comparisonFrames)
-  local leftFits=leftEdge>=0
-     and not SideOverlapsComparison(leftEdge,leftRight,comparisonFrames)
+  if sourceLeft and sourceRight then
+   local rightLeft=sourceRight+gap
+   local rightEdge=rightLeft+panelWidth
+   local leftRight=sourceLeft-gap
+   local leftEdge=leftRight-panelWidth
+   local rightFits=rightEdge<=screenWidth
+      and not SideOverlapsComparison(rightLeft,rightEdge,comparisonFrames)
+   local leftFits=leftEdge>=0
+      and not SideOverlapsComparison(leftEdge,leftRight,comparisonFrames)
 
-  if rightFits and leftFits then
-   side=rightSpace>=leftSpace and "right" or "left"
-  elseif rightFits then
-   side="right"
-  elseif leftFits then
-   side="left"
-  else
-   return false
+   if rightFits and leftFits then
+    side=rightSpace>=leftSpace and "right" or "left"
+   elseif rightFits then
+    side="right"
+   elseif leftFits then
+    side="left"
+   end
+  end
+
+  -- Vendor hovers automatically open equipped-item comparisons. If those
+  -- panels consume both horizontal sides (or bounds are unavailable), place
+  -- the BiS panel vertically rather than hiding it.
+  if not side then
+   local sourceTop=sourceTooltip:GetTop()
+   local sourceBottom=sourceTooltip:GetBottom()
+   local belowSpace=sourceBottom or 0
+   local aboveSpace=sourceTop and (screenHeight-sourceTop) or 0
+   tooltip:ClearAllPoints()
+   if belowSpace>=panelHeight+gap or belowSpace>=aboveSpace then
+    tooltip:SetPoint("TOPLEFT",sourceTooltip,"BOTTOMLEFT",0,-gap)
+   else
+    tooltip:SetPoint("BOTTOMLEFT",sourceTooltip,"TOPLEFT",0,gap)
+   end
+   tooltip:SetFrameLevel(sourceTooltip:GetFrameLevel()+5)
+   tooltip:SetClampedToScreen(true)
+   return true
   end
  else
   -- Preserve the normal side-selection behavior when no item comparison
