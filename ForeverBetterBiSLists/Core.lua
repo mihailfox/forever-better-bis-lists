@@ -249,6 +249,7 @@ end
 
 local bisTooltip
 local activeSourceTooltip
+local activeItemID
 local PANEL_WIDTH=310
 local PANEL_PADDING=12
 local PANEL_INNER_WIDTH=PANEL_WIDTH-(PANEL_PADDING*2)
@@ -311,6 +312,7 @@ end
 
 local function HideBiSTooltip()
  activeSourceTooltip=nil
+ activeItemID=nil
  if bisTooltip then bisTooltip:Hide() end
 end
 
@@ -574,7 +576,7 @@ local function CollectTooltipMatches(itemID)
  return builtInEntries,customEntries
 end
 
-local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
+local function RenderBiSTooltip(sourceTooltip,itemID,builtInEntries,customEntries)
  local panel=CreateBiSTooltip()
  panel:Hide()
  ResetPanelContent(panel)
@@ -600,6 +602,7 @@ local function RenderBiSTooltip(sourceTooltip,builtInEntries,customEntries)
 
  panel:SetHeight(y+PANEL_PADDING)
  activeSourceTooltip=sourceTooltip
+ activeItemID=itemID
  HookComparisonTooltips(sourceTooltip)
  RefreshBiSTooltipPosition()
 end
@@ -624,6 +627,38 @@ local function HookSourceTooltip(tooltip)
  end)
 end
 
+local function ItemIDFromLink(link)
+ if not Plain(link) or type(link)~="string" then return nil end
+ return tonumber(link:match("item:(%d+)"))
+end
+
+local function ResolveTooltipItemID(tooltip,data)
+ local itemID=data and data.id
+ if itemID~=nil and Plain(itemID) then
+  itemID=tonumber(itemID)
+  if itemID and itemID>0 then return itemID end
+ end
+
+ itemID=ItemIDFromLink(data and data.hyperlink)
+ if itemID then return itemID end
+
+ -- Some item tooltip sources expose their hyperlink but omit the numeric ID.
+ -- Check structured line links before falling back to the tooltip's item link.
+ if data and type(data.lines)=="table" then
+  for _,line in ipairs(data.lines) do
+   if type(line)=="table" then
+    itemID=ItemIDFromLink(line.hyperlink)
+    if itemID then return itemID end
+   end
+  end
+ end
+
+ if tooltip and type(tooltip.GetItem)=="function" then
+  local ok,_,link=pcall(tooltip.GetItem,tooltip)
+  if ok then return ItemIDFromLink(link) end
+ end
+end
+
 local function HandleItemTooltip(tooltip,data)
  if not IsSupportedItemTooltip(tooltip) then return end
 
@@ -633,7 +668,7 @@ local function HandleItemTooltip(tooltip,data)
   HideBiSTooltip()
  end
 
- local itemID=data and data.id
+ local itemID=ResolveTooltipItemID(tooltip,data)
  if not Plain(itemID) or type(itemID)~="number" or not ns.tooltipIndex then
   return
  end
@@ -642,14 +677,57 @@ local function HandleItemTooltip(tooltip,data)
  if #builtInEntries==0 and #customEntries==0 then return end
 
  HookSourceTooltip(tooltip)
- local ok,err=pcall(RenderBiSTooltip,tooltip,builtInEntries,customEntries)
+ local ok,err=pcall(RenderBiSTooltip,tooltip,itemID,builtInEntries,customEntries)
  if not ok then
   HideBiSTooltip()
   if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r side tooltip:",err) end
  end
 end
 
+local function MerchantItemID(button)
+ if not button or type(button.GetID)~="function" then return nil end
+ local ok,index=pcall(button.GetID,button)
+ if not ok or not Plain(index) or type(index)~="number" then return nil end
+
+ local isBuyback=MerchantFrame and MerchantFrame.selectedTab
+     and MerchantFrame.selectedTab~=1
+ local getLink=isBuyback and GetBuybackItemLink or GetMerchantItemLink
+ if type(getLink)~="function" then return nil end
+
+ local linkOK,link=pcall(getLink,index)
+ if not linkOK then return nil end
+ return ItemIDFromLink(link)
+end
+
+local merchantTooltipHooked=false
+local function HookMerchantItemTooltip()
+ if merchantTooltipHooked or type(hooksecurefunc)~="function"
+    or type(MerchantItemButton_OnEnter)~="function" then
+  return
+ end
+
+ local ok=pcall(hooksecurefunc,"MerchantItemButton_OnEnter",function(button)
+  local itemID=MerchantItemID(button)
+  if not itemID or not ns.tooltipIndex then return end
+
+  -- The normal item post-call handles most merchant hovers. This direct
+  -- fallback covers vendor tooltips whose legacy SetMerchantItem path does
+  -- not dispatch an Item post-call (or provides incomplete tooltip data).
+  if activeSourceTooltip==GameTooltip and activeItemID==itemID then return end
+  local handled,err=pcall(HandleItemTooltip,GameTooltip,{id=itemID})
+  if not handled and ns.db and ns.db.debug then
+   print("|cffffd100BiS Lists|r merchant tooltip:",err)
+  end
+ end)
+ if ok then merchantTooltipHooked=true end
+end
+
 local function HookTooltips()
+ -- Hook the legacy vendor entry point independently so the side panel remains
+ -- available even on clients that do not dispatch merchant hovers through the
+ -- generic TooltipDataProcessor item callback.
+ HookMerchantItemTooltip()
+
  if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
     not Enum or not Enum.TooltipDataType or not Enum.TooltipDataType.Item then
   print("|cffffd100BiS Lists|r: item tooltip API unavailable; BiS side panel not registered.")
