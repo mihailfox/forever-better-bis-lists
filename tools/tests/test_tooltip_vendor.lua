@@ -183,9 +183,10 @@ hooksecurefunc = function(target, methodName, callback)
             return
         elseif target == "GameTooltip_ShowCompareItem" then
             local original = GameTooltip_ShowCompareItem
+            local compareCallback = methodName
             GameTooltip_ShowCompareItem = function(...)
                 local results = { original(...) }
-                callback(...)
+                compareCallback(...)
                 return unpack(results)
             end
             comparisonPostHooked = true
