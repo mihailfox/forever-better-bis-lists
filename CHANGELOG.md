@@ -1,5 +1,6 @@
 # Unreleased
 
+- Added class names to every built-in BiS tooltip row, alongside specialization and equipment slot, so matches remain clear with multiple class/spec targets selected.
 - Moved BiS and custom-list matches into an independent side tooltip, leaving the native item tooltip and other addons' content untouched; added automatic side selection, stale-panel cleanup and source-tooltip lifecycle handling.
 - Simplified the custom-list equipment selector to canonical positions: Main Hand (including daggers), Off Hand, Two-Hand and Ranged, with separate Wand and class-specific relic options. Removed overlapping Weapon, One-Hand, Shield and dagger-specific choices.
 - Applied class/faction equipment-profile validation during item search and insertion, so unsupported class/weapon combinations are rejected.
