@@ -300,14 +300,100 @@ function M.GetSlotDefinitions()
     return getSlotDefinitions()
 end
 
-function M.GetSlotOptions()
+local ALWAYS_AVAILABLE_SLOT_KEYS = {
+    head = true, neck = true, shoulders = true, back = true, chest = true,
+    wrists = true, hands = true, waist = true, legs = true, feet = true,
+    rings = true, trinkets = true,
+}
+
+local ONE_HAND_WEAPON_KEYS = {
+    "one_hand_axes", "one_hand_maces", "one_hand_swords", "daggers", "fist_weapons",
+}
+local NON_DAGGER_ONE_HAND_WEAPON_KEYS = {
+    "one_hand_axes", "one_hand_maces", "one_hand_swords", "fist_weapons",
+}
+local TWO_HAND_WEAPON_KEYS = {
+    "two_hand_axes", "two_hand_maces", "two_hand_swords", "polearms", "staves",
+}
+local RANGED_WEAPON_KEYS = { "bows", "crossbows", "guns", "thrown" }
+local ALL_WEAPON_KEYS = {
+    "bows", "crossbows", "daggers", "fist_weapons", "guns",
+    "one_hand_axes", "one_hand_maces", "one_hand_swords",
+    "polearms", "staves", "thrown",
+    "two_hand_axes", "two_hand_maces", "two_hand_swords", "wands",
+}
+
+local function weaponGroupSupported(profile, weaponKeys)
+    if not profile or type(profile.weapons) ~= "table" then return false end
+    for _, weaponKey in ipairs(weaponKeys) do
+        local entry = profile.weapons[weaponKey]
+        local status = type(entry) == "table" and entry.status or entry
+        if status and status ~= "unsupported" and status ~= "unknown" then
+            return true
+        end
+    end
+    return false
+end
+
+local function slotAvailableForProfile(slotKey, profile)
+    if ALWAYS_AVAILABLE_SLOT_KEYS[slotKey] then return true end
+    if not profile then return false end
+
+    if slotKey == "weapon" then
+        return weaponGroupSupported(profile, ALL_WEAPON_KEYS)
+    elseif slotKey == "main_hand" or slotKey == "one_hand" then
+        return weaponGroupSupported(profile, ONE_HAND_WEAPON_KEYS)
+    elseif slotKey == "main_hand_no_dagger" then
+        return weaponGroupSupported(profile, NON_DAGGER_ONE_HAND_WEAPON_KEYS)
+    elseif slotKey == "main_hand_dagger" then
+        return weaponGroupSupported(profile, { "daggers" })
+    elseif slotKey == "two_hand" then
+        return weaponGroupSupported(profile, TWO_HAND_WEAPON_KEYS)
+    elseif slotKey == "off_hand" then
+        local oneHandWeapon = weaponGroupSupported(profile, ONE_HAND_WEAPON_KEYS)
+        local shield = profile.offhand and profile.offhand.shield
+        local holdable = profile.offhand and profile.offhand.holdable
+        local shieldStatus = type(shield) == "table" and shield.status or shield
+        local holdableStatus = type(holdable) == "table" and holdable.status or holdable
+        return oneHandWeapon
+            or (shieldStatus and shieldStatus ~= "unsupported")
+            or (holdableStatus and holdableStatus ~= "unsupported")
+    elseif slotKey == "shield" then
+        local shield = profile.offhand and profile.offhand.shield
+        local status = type(shield) == "table" and shield.status or shield
+        return status ~= nil and status ~= "unsupported" and status ~= "unknown"
+    elseif slotKey == "ranged" then
+        return weaponGroupSupported(profile, RANGED_WEAPON_KEYS)
+    elseif slotKey == "wand" then
+        return weaponGroupSupported(profile, { "wands" })
+    elseif slotKey == "libram" or slotKey == "idol" or slotKey == "totem" then
+        return profile.relic ~= nil and profile.relic.key == slotKey
+            and profile.relic.status ~= "unsupported"
+    end
+
+    -- The generic Relic option is intentionally hidden. Classes with relics get
+    -- their actual class-specific item type (Libram, Idol or Totem) instead.
+    return false
+end
+
+function M.GetSlotOptions(class, faction)
     local result = {}
+    local profile
+    if class and ns.ClassProfiles then
+        profile = ns.ClassProfiles.Get(class, faction)
+    end
+
     for _, definition in ipairs(getSlotDefinitions()) do
-        if definition.key ~= "unassigned" then
+        if definition.key ~= "unassigned" and slotAvailableForProfile(definition.key, profile) then
             result[#result + 1] = { value = definition.key, label = definition.label }
         end
     end
     return result
+end
+
+function M.IsSlotAvailableForClass(slotKey, class, faction)
+    local profile = class and ns.ClassProfiles and ns.ClassProfiles.Get(class, faction)
+    return slotAvailableForProfile(slotKey, profile)
 end
 
 function M.GetSlotLabel(slotKey)
