@@ -266,7 +266,8 @@ local function CreateBiSTooltip()
 
  -- Use a plain frame rather than another GameTooltip. This panel has no tooltip
  -- owner, tooltip data handler or interaction with other tooltip addons.
- local panel=CreateFrame("Frame","ForeverBetterBiSListsSideTooltip",UIParent)
+ -- The panel is anonymous to avoid global frame-name collisions with earlier builds.
+ local panel=CreateFrame("Frame",nil,UIParent)
  panel:SetFrameStrata("TOOLTIP")
  panel:SetClampedToScreen(true)
  panel:EnableMouse(false)
@@ -277,10 +278,29 @@ local function CreateBiSTooltip()
  background:SetColorTexture(0.035,0.027,0.016,0.98)
 
  local borderColor={0.48,0.36,0.19,0.95}
- CreatePanelTexture(panel,"BORDER","TOPLEFT",panel,"TOPLEFT",0,0,PANEL_WIDTH,1,borderColor[1],borderColor[2],borderColor[3],borderColor[4])
- CreatePanelTexture(panel,"BORDER","BOTTOMLEFT",panel,"BOTTOMLEFT",0,0,PANEL_WIDTH,1,borderColor[1],borderColor[2],borderColor[3],borderColor[4])
- CreatePanelTexture(panel,"BORDER","TOPLEFT",panel,"TOPLEFT",0,0,1,80,borderColor[1],borderColor[2],borderColor[3],borderColor[4])
- CreatePanelTexture(panel,"BORDER","TOPRIGHT",panel,"TOPRIGHT",0,0,1,80,borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+ local top=panel:CreateTexture(nil,"BORDER")
+ top:SetPoint("TOPLEFT",panel,"TOPLEFT",0,0)
+ top:SetPoint("TOPRIGHT",panel,"TOPRIGHT",0,0)
+ top:SetHeight(1)
+ top:SetColorTexture(borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+
+ local bottom=panel:CreateTexture(nil,"BORDER")
+ bottom:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",0,0)
+ bottom:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",0,0)
+ bottom:SetHeight(1)
+ bottom:SetColorTexture(borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+
+ local left=panel:CreateTexture(nil,"BORDER")
+ left:SetPoint("TOPLEFT",panel,"TOPLEFT",0,0)
+ left:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",0,0)
+ left:SetWidth(1)
+ left:SetColorTexture(borderColor[1],borderColor[2],borderColor[3],borderColor[4])
+
+ local right=panel:CreateTexture(nil,"BORDER")
+ right:SetPoint("TOPRIGHT",panel,"TOPRIGHT",0,0)
+ right:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",0,0)
+ right:SetWidth(1)
+ right:SetColorTexture(borderColor[1],borderColor[2],borderColor[3],borderColor[4])
 
  panel.__fbisContent={}
  panel.__fbisDynamicTextures={}
@@ -518,10 +538,8 @@ end
 
 local function HookTooltips()
  if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
-    not Enum or not Enum.TooltipDataType then
-  if ns.db and ns.db.debug then
-   print("|cffffd100BiS Lists|r: item tooltip API unavailable.")
-  end
+    not Enum or not Enum.TooltipDataType or not Enum.TooltipDataType.Item then
+  print("|cffffd100BiS Lists|r: item tooltip API unavailable; BiS side panel not registered.")
   return
  end
 
@@ -539,7 +557,7 @@ local function HookTooltips()
   local ok,err=pcall(HandleItemTooltip,tooltip,data)
   if not ok then
    HideBiSTooltip()
-   if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r tooltip:",err) end
+   print("|cffffd100BiS Lists|r tooltip render error:",err)
   end
  end)
 end
