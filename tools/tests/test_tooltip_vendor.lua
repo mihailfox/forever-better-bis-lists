@@ -124,6 +124,25 @@ GameTooltip = newFrame("GameTooltip")
 ItemRefTooltip = newFrame("ItemRefTooltip")
 MerchantFrame = { selectedTab = 1 }
 
+local comparisonLeft = newFrame("ShoppingTooltip1")
+comparisonLeft.shown = false
+function comparisonLeft:GetLeft() return 160 end
+function comparisonLeft:GetRight() return 500 end
+local comparisonRight = newFrame("ShoppingTooltip2")
+comparisonRight.shown = false
+function comparisonRight:GetLeft() return 700 end
+function comparisonRight:GetRight() return 1040 end
+GameTooltip.shoppingTooltips = { comparisonLeft, comparisonRight }
+_G.ShoppingTooltip1 = comparisonLeft
+_G.ShoppingTooltip2 = comparisonRight
+
+GameTooltip_ShowCompareItem = function(tooltip)
+    if tooltip == GameTooltip then
+        comparisonLeft:Show()
+        comparisonRight:Show()
+    end
+end
+
 function GameTooltip:SetMerchantItem(slot)
     self.lastMerchantSlot = slot
     self:Show()
@@ -156,11 +175,23 @@ TooltipDataProcessor = {
 }
 Enum = { TooltipDataType = { Item = 0 } }
 
+local comparisonPostHooked = false
 hooksecurefunc = function(target, methodName, callback)
     if type(target) == "string" then
-        assert(target == "MerchantItemButton_OnEnter")
-        merchantPostHook = methodName
-        return
+        if target == "MerchantItemButton_OnEnter" then
+            merchantPostHook = methodName
+            return
+        elseif target == "GameTooltip_ShowCompareItem" then
+            local original = GameTooltip_ShowCompareItem
+            GameTooltip_ShowCompareItem = function(...)
+                local results = { original(...) }
+                callback(...)
+                return unpack(results)
+            end
+            comparisonPostHooked = true
+            return
+        end
+        error("unexpected global hook " .. tostring(target))
     end
 
     assert(target == GameTooltip, "tooltip method hooks should target GameTooltip")
@@ -240,6 +271,7 @@ assert(type(merchantPostHook) ~= "function",
 MerchantItemButton_OnEnter = function(button)
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     GameTooltip:SetMerchantItem(button:GetID())
+    GameTooltip_ShowCompareItem(GameTooltip)
 end
 
 local merchantEventFrame
@@ -270,29 +302,14 @@ assert(merchantTooltipDataRequested,
 assert(GameTooltip.lastMerchantSlot == 1,
     "merchant tooltip setter should receive the selected vendor slot")
 
--- Vendor hover automatically opens equipped-item comparison tooltips. Simulate
--- comparisons occupying both horizontal sides of the source tooltip.
-local comparisonLeft = newFrame("ShoppingTooltip1")
-comparisonLeft.shown = false
-function comparisonLeft:GetLeft() return 160 end
-function comparisonLeft:GetRight() return 500 end
-local comparisonRight = newFrame("ShoppingTooltip2")
-comparisonRight.shown = false
-function comparisonRight:GetLeft() return 700 end
-function comparisonRight:GetRight() return 1040 end
-GameTooltip.shoppingTooltips = { comparisonLeft, comparisonRight }
-_G.ShoppingTooltip1 = comparisonLeft
-_G.ShoppingTooltip2 = comparisonRight
-
--- Re-render after the comparison frames are available so the addon hooks them.
-GameTooltip:SetMerchantItem(1)
+-- Vendor hover automatically opens equipped-item comparison tooltips.
+-- Both comparison frames are present before the tooltip is rendered and are
+-- displayed by the mocked GameTooltip_ShowCompareItem function above.
 assert(type(comparisonLeft.hooks.OnShow) == "function"
     and type(comparisonRight.hooks.OnShow) == "function",
     "both equipped-item comparison frames should be hooked by the BiS tooltip")
-
-comparisonLeft:Show()
-comparisonRight:Show()
-
+assert(comparisonPostHooked,
+    "the addon should hook GameTooltip_ShowCompareItem to refresh after anchoring")
 assert(panel:IsShown(),
     "BiS panel must remain visible when equipped-item comparisons block both sides")
 local currentPoint = panel.point
