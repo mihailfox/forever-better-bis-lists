@@ -684,6 +684,57 @@ local function HandleItemTooltip(tooltip,data)
  end
 end
 
+local merchantTooltipSettersHooked={}
+
+local function MerchantTooltipData(slot,isBuyback)
+ local data
+ local tooltipInfo=C_TooltipInfo
+ if tooltipInfo then
+  local getter=isBuyback and tooltipInfo.GetBuybackItem or tooltipInfo.GetMerchantItem
+  if type(getter)=="function" then
+   local ok,result=pcall(getter,slot)
+   if ok and type(result)=="table" then data=result end
+  end
+ end
+
+ data=type(data)=="table" and data or {}
+ if not ResolveTooltipItemID(GameTooltip,data) then
+  local getLink=isBuyback and GetBuybackItemLink or GetMerchantItemLink
+  if type(getLink)=="function" then
+   local ok,link=pcall(getLink,slot)
+   if ok and type(link)=="string" then data.hyperlink=link end
+  end
+ end
+ return data
+end
+
+local function HookMerchantTooltipSetter(methodName,isBuyback)
+ if merchantTooltipSettersHooked[methodName] or not GameTooltip
+    or type(GameTooltip[methodName])~="function"
+    or type(hooksecurefunc)~="function" then
+  return
+ end
+
+ local ok=pcall(hooksecurefunc,GameTooltip,methodName,function(tooltip,slot)
+  if not IsSupportedItemTooltip(tooltip) or not Plain(slot)
+     or type(slot)~="number" then return end
+  local data=MerchantTooltipData(slot,isBuyback)
+  local handled,err=pcall(HandleItemTooltip,tooltip,data)
+  if not handled and ns.db and ns.db.debug then
+   print("|cffffd100BiS Lists|r merchant tooltip:",err)
+  end
+ end)
+ if ok then merchantTooltipSettersHooked[methodName]=true end
+end
+
+local function HookMerchantTooltipSetters()
+ -- The tooltip setter is the reliable integration point: vendor rows call
+ -- SetMerchantItem/SetBuybackItem directly, regardless of which row script
+ -- or merchant-frame template invokes it.
+ HookMerchantTooltipSetter("SetMerchantItem",false)
+ HookMerchantTooltipSetter("SetBuybackItem",true)
+end
+
 local function MerchantItemID(button)
  if not button or type(button.GetID)~="function" then return nil end
  local ok,index=pcall(button.GetID,button)
@@ -732,14 +783,15 @@ local function RegisterMerchantTooltipEvents()
  local frame=CreateFrame("Frame")
  frame:RegisterEvent("MERCHANT_SHOW")
  frame:SetScript("OnEvent",function()
+  HookMerchantTooltipSetters()
   HookMerchantItemTooltip()
  end)
 end
 
 local function HookTooltips()
- -- Hook the legacy vendor entry point independently so the side panel remains
- -- available even on clients that do not dispatch merchant hovers through the
- -- generic TooltipDataProcessor item callback.
+ -- Hook the tooltip setters directly. The merchant frame calls these methods
+ -- for vendor and buyback rows, even when no Item post-call is dispatched.
+ HookMerchantTooltipSetters()
  HookMerchantItemTooltip()
  RegisterMerchantTooltipEvents()
 
