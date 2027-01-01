@@ -4,8 +4,8 @@
 local ADDON, ns = ...
 local FRAME_NAME = "ForeverBetterBiSListsCustomWindow"
 local WIDTH, HEIGHT = 960, 710
-local LIST_ROWS, ITEM_ROWS = 11, 12
-local LIST_ROW_H, ITEM_ROW_H = 28, 31
+local LIST_ROWS, ITEM_ROWS = 13, 13
+local LIST_ROW_H, ITEM_ROW_H = 28, 30
 local GOLD = { 1, 0.82, 0.42 }
 
 local frame
@@ -108,6 +108,7 @@ local function CreatePicker(parent, width, optionsProvider, onSelect)
     menu:SetClampedToScreen(true)
     menu:SetPoint("TOPLEFT", picker, "BOTTOMLEFT", 0, -2)
     menu:EnableMouse(true)
+    menu:Hide()
     menu:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -123,7 +124,7 @@ local function CreatePicker(parent, width, optionsProvider, onSelect)
     -- the item editor and the item list below.
     local optionHeight = 22
     local maxVisibleOptions = 7
-    local menuWidth = math.max(width, 194)
+    local menuWidth = width
     local scroll = CreateFrame("ScrollFrame", nil, menu, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4)
     scroll:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -24, 4)
@@ -949,8 +950,16 @@ local function Create()
     subtitle:SetPoint("TOPLEFT", 19, -34)
     subtitle:SetTextColor(0.62, 0.62, 0.64)
 
-    local close = Button(header, "Close", 62, function() frame:Hide() end)
-    close:SetPoint("RIGHT", -12, -1)
+    local close = CreateFrame("Button", nil, header)
+    close:SetSize(26, 26)
+    close:SetPoint("TOPRIGHT", -8, -5)
+    close.text = Text(close, "x", "GameFontNormalLarge", "CENTER")
+    close.text:SetPoint("CENTER", 0, 1)
+    close.text:SetTextColor(0.78, 0.68, 0.50)
+    local closeHighlight = close:CreateTexture(nil, "HIGHLIGHT")
+    closeHighlight:SetColorTexture(0.70, 0.12, 0.08, 0.22)
+    closeHighlight:SetAllPoints()
+    close:SetScript("OnClick", function() frame:Hide() end)
 
     local left = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     left:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -68)
@@ -986,13 +995,13 @@ local function Create()
         Refresh()
     end)
     frame.listScrollHint = Text(left, "", "GameFontDisableSmall")
-    frame.listScrollHint:SetPoint("TOPLEFT", 12, -360)
+    frame.listScrollHint:SetPoint("TOPLEFT", 12, -418)
 
     local nameLabel = Text(left, "LIST NAME", "GameFontNormalSmall")
-    nameLabel:SetPoint("TOPLEFT", 14, -430)
+    nameLabel:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 14, 153)
     nameLabel:SetTextColor(0.72, 0.72, 0.74)
     frame.nameEdit = EditBox(left, 198, 24)
-    frame.nameEdit:SetPoint("TOPLEFT", 14, -447)
+    frame.nameEdit:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 14, 125)
     frame.nameEdit:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
         if selectedID then
@@ -1012,7 +1021,7 @@ local function Create()
         listOffset = math.max(0, #ns.CustomLists.GetAll() - LIST_ROWS)
         SelectList(list.id)
     end)
-    frame.createButton:SetPoint("TOPLEFT", 14, -479)
+    frame.createButton:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 14, 93)
 
     frame.renameButton = Button(left, "Rename", 96, function()
         if not selectedID then return end
@@ -1042,7 +1051,7 @@ local function Create()
         listOffset = math.max(0, #ns.CustomLists.GetAll() - LIST_ROWS)
         SelectList(list.id)
     end)
-    frame.duplicateButton:SetPoint("TOPLEFT", 14, -511)
+    frame.duplicateButton:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 14, 62)
 
     frame.deleteButton = Button(left, "Delete", 96, function()
         if not selectedID then return end
@@ -1065,7 +1074,7 @@ local function Create()
     frame.deleteButton:SetPoint("TOPLEFT", frame.duplicateButton, "TOPRIGHT", 8, 0)
 
     frame.exportButton = Button(left, "Export", 96, function() OpenTransfer("export") end)
-    frame.exportButton:SetPoint("TOPLEFT", 14, -543)
+    frame.exportButton:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 14, 31)
     frame.importButton = Button(left, "Import", 96, function() OpenTransfer("import") end)
     frame.importButton:SetPoint("LEFT", frame.exportButton, "RIGHT", 8, 0)
 
@@ -1190,6 +1199,7 @@ local function Create()
     frame:SetScript("OnHide", function()
         frame.classPicker.menu:Hide()
         frame.factionPicker.menu:Hide()
+        frame.addSlotPicker.menu:Hide()
         if searchFrame then searchFrame:Hide() end
         if transferFrame then transferFrame:Hide() end
         GameTooltip:Hide()
