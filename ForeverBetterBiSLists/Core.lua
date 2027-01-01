@@ -572,9 +572,13 @@ local function HandleItemTooltip(tooltip,data)
  -- processor. Avoid hiding/rebuilding the same panel when both paths report
  -- the same item during a single click.
  if activeSourceTooltip==tooltip then
-  if itemID and activeItemID==itemID then
-   RefreshBiSTooltipPosition()
-   return
+  if itemID and activeItemID==itemID and bisTooltip then
+   local sourceWidth=SourceTooltipWidth(tooltip)
+   local panelWidth=bisTooltip:GetWidth()
+   if math.abs(sourceWidth-panelWidth)<0.5 then
+    RefreshBiSTooltipPosition()
+    return
+   end
   end
   HideBiSTooltip()
  end
