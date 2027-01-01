@@ -36,6 +36,11 @@ C_Item = {
     RequestLoadItemDataByID = function(itemID)
         requestedItemID = itemID
     end,
+    GetItemInfo = function(itemID)
+        local values = itemData[itemID]
+        if not values then return nil end
+        return unpack(values)
+    end,
     GetItemIDForItemInfo = function(value)
         if value == "Exact Name Lookup Item" then return 9876 end
     end,
@@ -359,9 +364,20 @@ itemData[5678] = {
     "Pending Item", "|Hitem:5678::::::::60:::::|h[Pending Item]|h", 2, 40, 30,
     "Armor", "Cloth", 1, "INVTYPE_CHEST", 456, 1, 4, 1,
 }
+-- Disable the legacy global function for this event so the test proves that
+-- C_Item.GetItemInfo's multi-value return is parsed correctly.
+local legacyGetItemInfo = GetItemInfo
+GetItemInfo = nil
 itemEventFrame.onEvent(itemEventFrame, "ITEM_DATA_LOAD_RESULT", 5678, true)
+GetItemInfo = legacyGetItemInfo
 check(callbackMetadata and callbackMetadata.name == "Pending Item",
-    "registered GET_ITEM_INFO_RECEIVED event did not complete the pending item callback")
+    "ITEM_DATA_LOAD_RESULT did not resolve metadata from C_Item.GetItemInfo's tuple")
+check(callbackMetadata.itemType == "Armor"
+    and callbackMetadata.itemSubType == "Cloth"
+    and callbackMetadata.equipLoc == "INVTYPE_CHEST",
+    "C_Item.GetItemInfo tuple fields were not mapped to item type, subtype and equipment location")
+check(lists.ItemMatchesSlot(5678, "chest") == true,
+    "item resolved through C_Item.GetItemInfo must pass its matching equipment-slot check")
 check(callbackError == nil, "successful metadata resolution should not return an error")
 
 -- The legacy GetItemInfo request path must continue to resolve callbacks as well.
