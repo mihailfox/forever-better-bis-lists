@@ -114,24 +114,49 @@ local function CreatePicker(parent, width, optionsProvider, onSelect)
     menu:SetBackdropBorderColor(0.50, 0.36, 0.16, 0.95)
     menu.items = {}
 
+    -- Keep option menus compact. Long slot lists scroll instead of covering
+    -- the item editor and the item list below.
+    local optionHeight = 22
+    local maxVisibleOptions = 7
+    local menuWidth = math.max(width, 194)
+    local scroll = CreateFrame("ScrollFrame", nil, menu, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4)
+    scroll:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -24, 4)
+    scroll:EnableMouseWheel(true)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(menuWidth - 32, 1)
+    scroll:SetScrollChild(content)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local current = self:GetVerticalScroll() or 0
+        local maximum = self:GetVerticalScrollRange() or 0
+        self:SetVerticalScroll(math.max(0, math.min(maximum, current - (delta * optionHeight * 3))))
+    end)
+    menu.scroll = scroll
+    menu.content = content
+
     local function RefreshMenu()
         local options = optionsProvider() or {}
-        menu:SetHeight(math.max(26, #options * 24 + 2))
-        menu:SetWidth(width)
+        local visibleOptions = math.min(#options, maxVisibleOptions)
+        menu:SetSize(menuWidth, math.max(34, visibleOptions * optionHeight + 8))
+        content:SetWidth(menuWidth - 32)
+        content:SetHeight(math.max(1, #options * optionHeight))
+        scroll:SetVerticalScroll(0)
+
         for index, option in ipairs(options) do
             local item = menu.items[index]
             if not item then
-                item = CreateFrame("Button", nil, menu)
-                item:SetHeight(24)
+                item = CreateFrame("Button", nil, content)
+                item:SetHeight(optionHeight)
                 item.highlight = Fill(item, "HIGHLIGHT", 1, 0.78, 0.22, 0.12)
                 item.highlight:SetAllPoints()
                 item.text = Text(item, "", "GameFontHighlightSmall")
                 item.text:SetPoint("LEFT", 8, 0)
+                item.text:SetPoint("RIGHT", -5, 0)
                 menu.items[index] = item
             end
             item:ClearAllPoints()
-            item:SetWidth(width - 4)
-            item:SetPoint("TOPLEFT", menu, "TOPLEFT", 2, -1 - ((index - 1) * 24))
+            item:SetWidth(menuWidth - 32)
+            item:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * optionHeight))
             item.text:SetText(option.label)
             item.optionValue = option.value
             item.optionLabel = option.label
@@ -164,7 +189,6 @@ local function CreatePicker(parent, width, optionsProvider, onSelect)
     picker.menu = menu
     return picker
 end
-
 local function SelectList(id)
     selectedID = id
     itemOffset = 0
@@ -220,16 +244,6 @@ local function SaveNote(itemID, editBox)
     ns.RefreshCustomLists()
 end
 
-local STATUS = {
-    available = { "Usable", "55d16a" },
-    trainable = { "Trainable", "66bbff" },
-    level_gated = { "Level gated", "ffcc66" },
-    talent_gated = { "Talent required", "ffcc66" },
-    character_dependent = { "Varies by character", "ffcc66" },
-    unsupported = { "Not usable", "ff6666" },
-    unknown = { "Unknown", "aaaaaa" },
-}
-
 local function ItemDisplay(itemID, list)
     local metadata = itemMetadata[itemID]
     if not metadata and not requestedItems[itemID] and not failedItems[itemID] then
@@ -255,14 +269,11 @@ local function ItemDisplay(itemID, list)
     end
 
     if not metadata then
-        return "Item " .. tostring(itemID), "Interface\\Icons\\INV_Misc_QuestionMark",
-            "unknown", nil
+        return "Item " .. tostring(itemID), "Interface\\Icons\\INV_Misc_QuestionMark"
     end
 
-    local status = ns.ClassProfiles.EvaluateItem(list.class, list.faction, metadata)
     return metadata.name or ("Item " .. tostring(itemID)),
-        metadata.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
-        status or "unknown", metadata.quality
+        metadata.icon or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
 local function ShowItemTooltip(button)
@@ -378,18 +389,15 @@ local function RefreshItemRows()
         local entryIndex = rowIndex + itemOffset
         local entry = list.items[entryIndex]
         if entry then
-            local name, icon, status = ItemDisplay(entry.itemID, list)
+            local name, icon = ItemDisplay(entry.itemID, list)
             row.itemID = entry.itemID
             row.entryIndex = entryIndex
             row.nameButton.itemID = entry.itemID
             row.icon:SetTexture(icon)
             row.name:SetText(name)
             row.name:SetTextColor(0.90, 0.89, 0.86)
+            row.slotLabel:SetText(SlotLabel(entry.slot or "unassigned"))
             row.noteEdit:SetText(entry.note or "")
-            row.slotPicker:SetValue(entry.slot or "unassigned", SlotLabel(entry.slot or "unassigned"))
-            row.slotPicker:RefreshOptions()
-            local state = STATUS[status] or STATUS.unknown
-            row.state:SetText("|cff" .. state[2] .. state[1] .. "|r")
             row.up:SetEnabled(entryIndex > 1)
             row.down:SetEnabled(entryIndex < #list.items)
             row:Show()
@@ -452,6 +460,24 @@ local function CreateListRow(parent, index)
     return row
 end
 
+local function CreateMoveButton(parent, direction, onClick)
+    local template = direction == "up"
+        and "UIPanelScrollUpButtonTemplate"
+        or "UIPanelScrollDownButtonTemplate"
+    local button = CreateFrame("Button", nil, parent, template)
+    button:SetSize(24, 24)
+    button:SetScript("OnClick", onClick)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(direction == "up" and "Move item up" or "Move item down")
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    return button
+end
+
 local function CreateItemRow(parent, index)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(660, ITEM_ROW_H)
@@ -466,31 +492,31 @@ local function CreateItemRow(parent, index)
 
     row.nameButton = CreateFrame("Button", nil, row)
     row.nameButton:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
-    row.nameButton:SetSize(142, 24)
+    row.nameButton:SetSize(132, 24)
     row.name = Text(row.nameButton, "", "GameFontHighlightSmall")
     row.name:SetPoint("LEFT")
     row.name:SetPoint("RIGHT")
     row.nameButton:SetScript("OnEnter", function(self) ShowItemTooltip(self) end)
     row.nameButton:SetScript("OnLeave", HideItemTooltip)
 
-    row.slotPicker = CreatePicker(row, 108, SlotOptions, function(slotKey)
-        if not row.itemID then return end
-        local ok, err = ns.CustomLists.SetItemSlot(selectedID, row.itemID, slotKey)
-        if not ok then SetStatus(err or "Could not change item slot.", true)
-        else SetStatus("Item slot updated."); Refresh() end
-    end)
-    row.slotPicker:SetPoint("LEFT", row.nameButton, "RIGHT", 5, 0)
+    -- Slot is selected before adding. Existing rows show the saved assignment
+    -- as text, not another dropdown that competes with the add-slot selector.
+    row.slotLabel = Text(row, "", "GameFontHighlightSmall")
+    row.slotLabel:SetPoint("LEFT", row.nameButton, "RIGHT", 5, 0)
+    row.slotLabel:SetWidth(135)
+    row.slotLabel:SetJustifyH("LEFT")
+    row.slotLabel:SetTextColor(0.82, 0.68, 0.42)
 
-    row.noteEdit = EditBox(row, 98, 22)
-    row.noteEdit:SetPoint("LEFT", row.slotPicker, "RIGHT", 5, 0)
+    row.noteEdit = EditBox(row, 132, 22)
+    row.noteEdit:SetPoint("LEFT", row.slotLabel, "RIGHT", 5, 0)
     row.noteEdit:SetScript("OnEnterPressed", function(self) SaveNote(row.itemID, self) end)
 
-    row.save = Button(row, "Save", 38, function()
+    row.save = Button(row, "Save", 54, function()
         if row.itemID then SaveNote(row.itemID, row.noteEdit) end
     end)
     row.save:SetPoint("LEFT", row.noteEdit, "RIGHT", 3, 0)
 
-    row.up = Button(row, "↑", 22, function()
+    row.up = CreateMoveButton(row, "up", function()
         if row.itemID then
             ns.CustomLists.MoveItem(selectedID, row.itemID, row.entryIndex - 1)
             itemOffset = math.max(0, row.entryIndex - 2)
@@ -499,16 +525,16 @@ local function CreateItemRow(parent, index)
     end)
     row.up:SetPoint("LEFT", row.save, "RIGHT", 3, 0)
 
-    row.down = Button(row, "↓", 22, function()
+    row.down = CreateMoveButton(row, "down", function()
         if row.itemID then
             ns.CustomLists.MoveItem(selectedID, row.itemID, row.entryIndex + 1)
             itemOffset = math.max(0, row.entryIndex - ITEM_ROWS + 1)
             ns.RefreshCustomLists()
         end
     end)
-    row.down:SetPoint("LEFT", row.up, "RIGHT", 3, 0)
+    row.down:SetPoint("LEFT", row.up, "RIGHT", 2, 0)
 
-    row.remove = Button(row, "Remove", 48, function()
+    row.remove = Button(row, "Remove", 68, function()
         if row.itemID then
             local ok, err = ns.CustomLists.RemoveItem(selectedID, row.itemID)
             if ok then
@@ -519,12 +545,8 @@ local function CreateItemRow(parent, index)
             end
         end
     end)
-    row.remove:SetPoint("LEFT", row.down, "RIGHT", 3, 0)
+    row.remove:SetPoint("LEFT", row.down, "RIGHT", 2, 0)
 
-    row.state = Text(row, "", "GameFontHighlightSmall", "RIGHT")
-    row.state:SetPoint("LEFT", row.remove, "RIGHT", 5, 0)
-    row.state:SetWidth(105)
-    row.state:SetJustifyH("RIGHT")
     row:EnableMouseWheel(true)
     row:SetScript("OnMouseWheel", function(_, delta)
         local list = selectedID and ns.CustomLists.GetList(selectedID)
@@ -534,7 +556,6 @@ local function CreateItemRow(parent, index)
     end)
     return row
 end
-
 
 local function AddResolvedItem(itemID)
     if not selectedID then
@@ -1115,14 +1136,11 @@ local function Create()
     frame.removeHint:SetPoint("TOPLEFT", 16, -198)
     frame.removeHint:SetTextColor(0.72, 0.72, 0.74)
     local slotColumn = Text(right, "SLOT", "GameFontNormalSmall")
-    slotColumn:SetPoint("TOPLEFT", 190, -198)
+    slotColumn:SetPoint("TOPLEFT", 171, -198)
     slotColumn:SetTextColor(0.72, 0.72, 0.74)
     local noteColumn = Text(right, "NOTE", "GameFontNormalSmall")
-    noteColumn:SetPoint("TOPLEFT", 325, -198)
+    noteColumn:SetPoint("TOPLEFT", 311, -198)
     noteColumn:SetTextColor(0.72, 0.72, 0.74)
-    local statusColumn = Text(right, "PROFILE STATUS", "GameFontNormalSmall")
-    statusColumn:SetPoint("TOPRIGHT", right, "TOPRIGHT", -28, -198)
-    statusColumn:SetTextColor(0.72, 0.72, 0.74)
 
     for index = 1, ITEM_ROWS do
         itemRows[index] = CreateItemRow(right, index)
