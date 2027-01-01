@@ -284,6 +284,9 @@ GameTooltip.shoppingTooltips = { comparisonLeft, comparisonRight }
 _G.ShoppingTooltip1 = comparisonLeft
 _G.ShoppingTooltip2 = comparisonRight
 
+-- Re-render after the comparison frames are available so the addon hooks them.
+GameTooltip:SetMerchantItem(1)
+
 comparisonLeft:Show()
 comparisonRight:Show()
 
