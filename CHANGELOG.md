@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fixed first-click BiS tooltip display for chat item links by resolving the hyperlink directly from `ItemRefTooltip:SetHyperlink` and avoiding duplicate processing when the tooltip data callback also fires.
+
 - Enabled loot and quest notifications by default on first use. Existing saved notification preferences, including an explicit opt-out, are preserved.
 
 - Fixed missing BiS tooltips on vendor and buyback items by hooking the merchant tooltip setters directly and resolving item IDs from vendor tooltip data. The panel appears directly beneath the main tooltip, matches its width, and reflows its content when that width changes.

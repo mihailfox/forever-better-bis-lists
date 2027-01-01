@@ -566,13 +566,23 @@ end
 local function HandleItemTooltip(tooltip,data)
  if not IsSupportedItemTooltip(tooltip) then return end
 
- -- A tooltip can be rebuilt for another item without an OnHide transition.
- -- Clear the previous panel before evaluating the new item, including non-matches.
+ local itemID=ResolveTooltipItemID(tooltip,data)
+
+ -- ItemRefTooltip can be handled by both SetHyperlink and the tooltip data
+ -- processor. Avoid hiding/rebuilding the same panel when both paths report
+ -- the same item during a single click.
  if activeSourceTooltip==tooltip then
+  if itemID and activeItemID==itemID and bisTooltip then
+   local sourceWidth=SourceTooltipWidth(tooltip)
+   local panelWidth=bisTooltip:GetWidth()
+   if math.abs(sourceWidth-panelWidth)<0.5 then
+    RefreshBiSTooltipPosition()
+    return
+   end
+  end
   HideBiSTooltip()
  end
 
- local itemID=ResolveTooltipItemID(tooltip,data)
  if not Plain(itemID) or type(itemID)~="number" or not ns.tooltipIndex then
   return
  end
@@ -586,6 +596,28 @@ local function HandleItemTooltip(tooltip,data)
   HideBiSTooltip()
   if ns.db and ns.db.debug then print("|cffffd100BiS Lists|r side tooltip:",err) end
  end
+end
+
+local itemRefTooltipHooked=false
+local function HookItemRefTooltip()
+ local tooltip=ItemRefTooltip
+ if itemRefTooltipHooked or not tooltip
+    or type(tooltip.SetHyperlink)~="function"
+    or type(hooksecurefunc)~="function" then
+  return
+ end
+
+ -- Chat item links are populated through ItemRefTooltip:SetHyperlink.
+ -- Resolve the ID from the hyperlink directly so the first click does not
+ -- depend on item metadata or a later TooltipDataProcessor callback.
+ local ok=pcall(hooksecurefunc,tooltip,"SetHyperlink",function(self,hyperlink)
+  if not IsSupportedItemTooltip(self) or type(hyperlink)~="string" then return end
+  local handled,err=pcall(HandleItemTooltip,self,{hyperlink=hyperlink})
+  if not handled and ns.db and ns.db.debug then
+   print("|cffffd100BiS Lists|r item reference tooltip:",err)
+  end
+ end)
+ if ok then itemRefTooltipHooked=true end
 end
 
 local merchantTooltipSettersHooked={}
@@ -697,6 +729,7 @@ local function HookTooltips()
  -- for vendor and buyback rows, even when no Item post-call is dispatched.
  HookMerchantTooltipSetters()
  HookMerchantItemTooltip()
+ HookItemRefTooltip()
  RegisterMerchantTooltipEvents()
 
  if not TooltipDataProcessor or not TooltipDataProcessor.AddTooltipPostCall or
